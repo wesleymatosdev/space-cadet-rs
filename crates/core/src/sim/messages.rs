@@ -1294,15 +1294,20 @@ impl Sim {
             codes::PLAYER_CHANGED | codes::RESET => {
                 if self.comps[idx].message_field != 0 {
                     let edge = self.comps[idx].edges[0];
-                    if let EdgeKind::Flipper(fe) = &mut self.edges[edge].kind {
-                        fe.current_angle = 0.0;
-                        flipper_set_control_points(fe, 0.0);
-                    }
+                    self.flipper_edge_reset_control_points(edge);
                     self.comps[idx].message_field = 0;
                     self.flipper_set_motion(edge, codes::RESET);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// `TFlipper::Message(Reset)` body: reset the edge angle to rest.
+    fn flipper_edge_reset_control_points(&mut self, edge: usize) {
+        if let EdgeKind::Flipper(fe) = &mut self.edges[edge].kind {
+            fe.current_angle = 0.0;
+            flipper_set_control_points(fe, 0.0);
         }
     }
 
