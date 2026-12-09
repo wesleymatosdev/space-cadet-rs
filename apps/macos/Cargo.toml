@@ -1,0 +1,10 @@
+[package]
+name = "space-cadet-macos"
+description = "Native macOS shell for the Space Cadet port (winit + softbuffer)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+winit.workspace = true
+softbuffer.workspace = true

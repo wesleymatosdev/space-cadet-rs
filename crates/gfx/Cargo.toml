@@ -1,0 +1,8 @@
+[package]
+name = "space-cadet-gfx"
+description = "DAT bitmap/group decode, palettes and the software RGBA renderer for the Space Cadet port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
