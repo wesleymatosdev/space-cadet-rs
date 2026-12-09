@@ -12,7 +12,10 @@ public:
 	// Opens the JSON Lines output file and writes the header line
 	// (including the component registry). Must be called after pb::init()
 	// (needs pb::MainTable) and before the first DumpTick.
-	static void Init(const std::string& outPath, const std::string& scenarioName, float dtMs);
+	// scenarioHash: FNV-1a 64 of the scenario file bytes, so an edited
+	// scenario can't silently orphan a golden trace recorded from it.
+	static void Init(const std::string& outPath, const std::string& scenarioName,
+	                 unsigned long long scenarioHash, float dtMs);
 
 	// Records a game sound for the current tick. Called from loader::play_sound
 	// via the patch installed by apply.py.

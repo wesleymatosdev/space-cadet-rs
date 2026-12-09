@@ -86,9 +86,16 @@ through `pb::InputDown` / `pb::InputUp`):
 | `nudge_up_down/up` | Up arrow     |                               |
 
 Inputs with `tick == N` are applied immediately before tick N's
-`pb::frame`. See `TRACE_SCHEMA.md` for the output format and the
-determinism caveats (libc `rand()` in gameplay, `time_ticks` accumulation,
-plunger release window).
+`pb::frame`. The runner validates the inputs array and refuses to run on
+violations (loud error, exit 1): every input tick must be within
+`[1, ticks]` and ticks must be non-decreasing, because the apply cursor
+only moves forward and an unsorted array would silently strand later
+events. The trace header records a FNV-1a hash of the scenario file
+(`scenario_hash`) so an edited-but-unrenamed scenario can't silently
+orphan a golden trace recorded from different content. See
+`TRACE_SCHEMA.md` for the output format and the determinism caveats
+(libc `rand()` in gameplay, `time_ticks` accumulation, plunger release
+window).
 
 ### Table-graph dump
 

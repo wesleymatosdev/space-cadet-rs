@@ -12,12 +12,12 @@
 			"event": "left_flipper_down"
 		},
 		{
-			"tick": 720,
-			"event": "left_flipper_up"
-		},
-		{
 			"tick": 705,
 			"event": "right_flipper_down"
+		},
+		{
+			"tick": 720,
+			"event": "left_flipper_up"
 		},
 		{
 			"tick": 725,
@@ -28,12 +28,12 @@
 			"event": "left_flipper_down"
 		},
 		{
-			"tick": 930,
-			"event": "left_flipper_up"
-		},
-		{
 			"tick": 905,
 			"event": "right_flipper_down"
+		},
+		{
+			"tick": 930,
+			"event": "left_flipper_up"
 		},
 		{
 			"tick": 935,

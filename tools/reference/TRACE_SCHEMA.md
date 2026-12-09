@@ -12,12 +12,15 @@ nothing in the output depends on hash-map iteration order.
 ## Header (line 1)
 
 ```json
-{"t":"header","v":1,"scenario":"<name>","dt_ms":<float>,"dat":"<DAT file name>","components":[{"type":"<class>","group":<int>,"name":"<string>"}...]}
+{"t":"header","v":1,"scenario":"<name>","scenario_hash":"<16 hex digits>","dt_ms":<float>,"dat":"<DAT file name>","components":[{"type":"<class>","group":<int>,"name":"<string>"}...]}
 ```
 
 - `t` — literal `"header"`.
 - `v` — schema version, `1`.
 - `scenario` — the `name` field of the scenario JSON that produced the trace.
+- `scenario_hash` — FNV-1a 64 of the exact scenario file bytes (16 hex
+  digits). Compare against the hash of `tests/scenarios/<name>.json` to
+  verify a golden trace was recorded from the current scenario content.
 - `dt_ms` — the fixed step passed to `pb::frame` each tick, in milliseconds.
 - `dat` — the game data file the reference selected (`PINBALL.DAT` here).
 - `components` — the component registry, in `MainTable->ComponentList` order

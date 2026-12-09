@@ -284,7 +284,7 @@ namespace
 		exit(1);
 	}
 
-	Scenario LoadScenario(const char* path)
+	Scenario LoadScenario(const char* path, unsigned long long& scenarioHash)
 	{
 		FILE* f = fopen(path, "rb");
 		if (!f)
@@ -300,6 +300,16 @@ namespace
 				text.append(buf, n);
 		}
 		fclose(f);
+
+		// FNV-1a 64 of the exact scenario file bytes; recorded in the trace
+		// header so an edited-but-unrenamed scenario can't silently orphan a
+		// golden trace recorded from different content.
+		scenarioHash = 0xcbf29ce484222325ULL;
+		for (unsigned char c : text)
+		{
+			scenarioHash ^= c;
+			scenarioHash *= 0x100000001b3ULL;
+		}
 
 		minijson::Parser parser(text.c_str());
 		const auto root = parser.parseValue();
@@ -333,6 +343,31 @@ namespace
 		{
 			fprintf(stderr, "scenario needs a positive \"ticks\" count\n");
 			exit(1);
+		}
+
+		// The runner applies inputs in file order at their tick; out-of-order or
+		// out-of-range ticks would silently strand events (the cursor only ever
+		// moves forward), so reject them loudly instead of recording a trace of
+		// the wrong stimulus.
+		int previousTick = 0;
+		for (const auto& ev : s.inputs)
+		{
+			if (ev.tick < 1 || ev.tick > s.ticks)
+			{
+				fprintf(stderr,
+				        "scenario \"%s\": input tick %d out of range [1, %d] (event: %s)\n",
+				        s.name.c_str(), ev.tick, s.ticks, ev.event.c_str());
+				exit(1);
+			}
+			if (ev.tick < previousTick)
+			{
+				fprintf(stderr,
+				        "scenario \"%s\": inputs must be sorted by non-decreasing tick; "
+				        "found %d after %d (event: %s)\n",
+				        s.name.c_str(), ev.tick, previousTick, ev.event.c_str());
+				exit(1);
+			}
+			previousTick = ev.tick;
 		}
 		return s;
 	}
@@ -428,14 +463,15 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	const Scenario scenario = LoadScenario(scenarioPath);
+	unsigned long long scenarioHash = 0;
+	const Scenario scenario = LoadScenario(scenarioPath, scenarioHash);
 	if (!SetupGame(gameFilesDir))
 		return 1;
 
 	// Start a new 1-player game (same as the real shell on launch).
 	pb::replay_level(false);
 
-	trace_hook::Init(outPath, scenario.name, scenario.dtMs);
+	trace_hook::Init(outPath, scenario.name, scenarioHash, scenario.dtMs);
 
 	// Fixed-step loop: apply scripted inputs, step one frame, dump one tick.
 	size_t inputIndex = 0;
