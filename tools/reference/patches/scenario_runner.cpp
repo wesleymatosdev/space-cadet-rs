@@ -234,6 +234,9 @@ namespace
 		std::string name;
 		float dtMs = 16.666f;
 		int ticks = 0;
+		// Optional "rng_seed" field; absent = the test RNG default (1). See
+		// test_rand.h and TRACE_SCHEMA.md.
+		unsigned rngSeed = 1;
 		std::vector<InputEvent> inputs;
 	};
 
@@ -326,6 +329,18 @@ namespace
 			s.dtMs = static_cast<float>(v->number);
 		if (const auto* v = root.find("ticks"))
 			s.ticks = static_cast<int>(v->number);
+		if (const auto* v = root.find("rng_seed"))
+		{
+			if (v->kind != minijson::Value::Kind::Number || v->number < 0.0
+				|| v->number > 4294967295.0 || v->number != std::floor(v->number))
+			{
+				fprintf(stderr,
+				        "scenario \"%s\": rng_seed must be an integer in [0, 2^32)\n",
+				        s.name.c_str());
+				exit(1);
+			}
+			s.rngSeed = static_cast<unsigned>(v->number);
+		}
 		if (const auto* v = root.find("inputs"))
 			for (const auto& ev : v->array)
 			{
@@ -465,13 +480,20 @@ int main(int argc, char** argv)
 
 	unsigned long long scenarioHash = 0;
 	const Scenario scenario = LoadScenario(scenarioPath, scenarioHash);
+
+	// Seed the test RNG before any game setup: gameplay consumes it from the
+	// first simulated frame (and seeding here keeps the sequence independent
+	// of anything SDL/loader do first). Default seed is 1 when the scenario
+	// has no "rng_seed" field (test_rand.h).
+	test_rand::Seed(scenario.rngSeed);
+
 	if (!SetupGame(gameFilesDir))
 		return 1;
 
 	// Start a new 1-player game (same as the real shell on launch).
 	pb::replay_level(false);
 
-	trace_hook::Init(outPath, scenario.name, scenarioHash, scenario.dtMs);
+	trace_hook::Init(outPath, scenario.name, scenarioHash, scenario.dtMs, scenario.rngSeed);
 
 	// Fixed-step loop: apply scripted inputs, step one frame, dump one tick.
 	size_t inputIndex = 0;

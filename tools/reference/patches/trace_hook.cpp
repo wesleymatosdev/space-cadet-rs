@@ -318,7 +318,7 @@ namespace
 }
 
 void trace_hook::Init(const std::string& outPath, const std::string& scenarioName,
-                      unsigned long long scenarioHash, float dtMs)
+                      unsigned long long scenarioHash, float dtMs, unsigned rngSeed)
 {
 	Close();
 	OutFile = fopen(outPath.c_str(), "w");
@@ -331,6 +331,7 @@ void trace_hook::Init(const std::string& outPath, const std::string& scenarioNam
 	fprintf(OutFile, "{\"t\":\"header\",\"v\":1,\"scenario\":");
 	JsonString(OutFile, scenarioName.c_str());
 	fprintf(OutFile, ",\"scenario_hash\":\"%016llx\"", scenarioHash);
+	fprintf(OutFile, ",\"rng_seed\":%u", rngSeed);
 	fprintf(OutFile, ",\"dt_ms\":%s,\"dat\":", FmtFloat(dtMs));
 	JsonString(OutFile, pb::DatFileName.c_str());
 	fprintf(OutFile, ",\"components\":[");

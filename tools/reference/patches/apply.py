@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: MIT
 """Applies the test-only instrumentation patches to the reference checkout.
 
-Idempotent: verifies markers before editing, never modifies gameplay code.
-Applied exclusively by tools/reference/build.sh.
+Idempotent: every step detects any previous application by its patch marker
+and skips; a tree patched by a different (older) apply.py version is rejected
+loudly instead of being patched a second time. Applied exclusively by
+tools/reference/build.sh.
 """
 import shutil
 import sys
@@ -19,9 +21,10 @@ LOADER_ANCHOR = """\
 LOADER_PATCHED = """\
 #include "Sound.h"
 #include "zdrv.h"
-// BEGIN trace hook (test-only instrumentation, tools/reference/patches)
+// BEGIN trace hook include (test-only instrumentation, tools/reference/patches)
 #include "trace_hook.h"
-// END trace hook"""
+// END trace hook include"""
+LOADER_INCLUDE_MARKER = "// BEGIN trace hook include"
 
 LOADER_CALL_ANCHOR = """\
 \tif (soundIndex <= 0)
@@ -30,10 +33,44 @@ LOADER_CALL_ANCHOR = """\
 LOADER_CALL_PATCHED = """\
 \tif (soundIndex <= 0)
 \t\treturn 0.0;
-\t// BEGIN trace hook (test-only instrumentation, tools/reference/patches)
+\t// BEGIN trace hook sound (test-only instrumentation, tools/reference/patches)
 \ttrace_hook::OnSound(soundIndex);
-\t// END trace hook
+\t// END trace hook sound
 \tSound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info);"""
+LOADER_CALL_MARKER = "// BEGIN trace hook sound"
+
+# Fixed-seed, machine-independent test RNG: RandFloat() in pch.h is the single
+# funnel through which TBall, TPlunger, TTableLayer, TDemo, pb and TLightGroup
+# consume host libc rand(); routing it through test_rand removes the host-libc
+# dependency from every RandFloat() consumer in one edit.
+PCH_ANCHOR = """\
+inline float RandFloat()
+{
+\treturn static_cast<float>(std::rand() / static_cast<double>(RAND_MAX));
+}"""
+PCH_PATCHED = """\
+// BEGIN test RNG (test-only instrumentation, tools/reference/patches)
+#include "test_rand.h"
+// END test RNG
+inline float RandFloat()
+{
+\t// BEGIN test RNG body (test-only instrumentation, tools/reference/patches)
+\treturn static_cast<float>(test_rand::Rand() / static_cast<double>(test_rand::kRandMax));
+\t// END test RNG body
+}"""
+
+# TLightGroup.cpp also calls raw rand() directly (4 sites); each is replaced
+# 1:1 with test_rand::Rand(), preserving the original call shape (rand()%N).
+TLIGHTGROUP_REPLACEMENTS = [
+    ("if (rand() % 100 > 70)",
+     "if (test_rand::Rand() % 100 > 70)"),
+    ("static_cast<float>(rand() % 100 > 70)",
+     "static_cast<float>(test_rand::Rand() % 100 > 70)"),
+    ("auto randModCount = rand() % noBmpInd1Count;",
+     "auto randModCount = test_rand::Rand() % noBmpInd1Count;"),
+    ("auto randModCount = rand() % bmpInd1Count;",
+     "auto randModCount = test_rand::Rand() % bmpInd1Count;"),
+]
 
 CMAKE_ANCHOR = "add_executable(SpaceCadetPinball ${SOURCE_FILES})"
 CMAKE_PATCHED = """\
@@ -52,24 +89,49 @@ add_executable(sc-table-dump ${SOURCE_FILES} SpaceCadetPinball/table_dump.cpp Sp
 target_link_libraries(sc-runner ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
 target_link_libraries(sc-table-dump ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
 if(APPLE)
-	# The reference targets both arm64 and x86_64 on Apple; the locally installed
-	# SDL libraries are arm64-only, so every target builds for arm64 only (the
-	# x86_64 slice cannot link — undefined SDL symbols).
-	set_target_properties(SpaceCadetPinball sc-runner sc-table-dump PROPERTIES OSX_ARCHITECTURES arm64)
+\t# The reference targets both arm64 and x86_64 on Apple; the locally installed
+\t# SDL libraries are arm64-only, so every target builds for arm64 only (the
+\t# x86_64 slice cannot link — undefined SDL symbols).
+\tset_target_properties(SpaceCadetPinball sc-runner sc-table-dump PROPERTIES OSX_ARCHITECTURES arm64)
 endif()
 # END test-only tooling"""
+CMAKE_MARKER = "# BEGIN test-only tooling"
 
-COPIED_FILES = ["trace_hook.h", "trace_hook.cpp", "scenario_runner.cpp", "table_dump.cpp"]
+COPIED_FILES = ["trace_hook.h", "trace_hook.cpp", "scenario_runner.cpp",
+                "table_dump.cpp", "test_rand.h"]
 
 
-def patch_text(path: Path, anchor: str, patched: str, label: str) -> None:
+def patch_text(path: Path, anchor: str, patched: str, label: str, marker: str) -> None:
     text = path.read_text()
     if patched in text:
         print(f"  {label}: already applied")
         return
+    if marker in text:
+        sys.exit(
+            f"ERROR: {label}: {path} already carries a patch marker "
+            f"({marker.strip()!r}) but not the current patch content — the tree "
+            f"was patched by a different (older) apply.py version. Re-run "
+            f"tools/reference/fetch.sh for a fresh checkout, then build.sh."
+        )
     if anchor not in text:
-        sys.exit(f"ERROR: anchor for {label} not found in {path} — reference version changed?")
+        sys.exit(
+            f"ERROR: anchor for {label} not found in {path} — reference version "
+            f"changed, or the tree carries instrumentation from another apply.py "
+            f"version (re-run tools/reference/fetch.sh for a fresh checkout)."
+        )
     path.write_text(text.replace(anchor, patched, 1))
+    print(f"  {label}: applied")
+
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    """1:1 rewrite of a unique code pattern; safe to re-run."""
+    text = path.read_text()
+    if new in text:
+        print(f"  {label}: already applied")
+        return
+    if old not in text:
+        sys.exit(f"ERROR: pattern for {label} not found in {path} — reference version changed?")
+    path.write_text(text.replace(old, new, 1))
     print(f"  {label}: applied")
 
 
@@ -81,9 +143,16 @@ def main() -> None:
         shutil.copyfile(PATCH_DIR / name, SRC / name)
     print(f"  copied {len(COPIED_FILES)} test-only sources into SpaceCadetPinball/")
 
-    patch_text(SRC / "loader.cpp", LOADER_ANCHOR, LOADER_PATCHED, "loader.cpp include")
-    patch_text(SRC / "loader.cpp", LOADER_CALL_ANCHOR, LOADER_CALL_PATCHED, "loader.cpp sound hook")
-    patch_text(REF / "CMakeLists.txt", CMAKE_ANCHOR, CMAKE_PATCHED, "CMakeLists.txt tool targets")
+    patch_text(SRC / "loader.cpp", LOADER_ANCHOR, LOADER_PATCHED,
+               "loader.cpp include", LOADER_INCLUDE_MARKER)
+    patch_text(SRC / "loader.cpp", LOADER_CALL_ANCHOR, LOADER_CALL_PATCHED,
+               "loader.cpp sound hook", LOADER_CALL_MARKER)
+    patch_text(SRC / "pch.h", PCH_ANCHOR, PCH_PATCHED,
+               "pch.h test RNG", "// BEGIN test RNG")
+    for old, new in TLIGHTGROUP_REPLACEMENTS:
+        replace_once(SRC / "TLightGroup.cpp", old, new, "TLightGroup.cpp rand() site")
+    patch_text(REF / "CMakeLists.txt", CMAKE_ANCHOR, CMAKE_PATCHED,
+               "CMakeLists.txt tool targets", CMAKE_MARKER)
     print("patches applied.")
 
 
