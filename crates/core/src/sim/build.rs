@@ -189,7 +189,8 @@ impl Sim {
             }
             codes::CLEAR_TILT_LOCK => {
                 let lg = self.light_group;
-                self.light_group_message(lg, codes::TLIGHT_GROUP_RESET, 0.0);
+                // TPinballTable.cpp:361: TLightResetTimed (code 14).
+                self.light_group_message(lg, codes::TLIGHT_RESET_TIMED, 0.0);
                 if self.tilt_lock_flag != 0 {
                     self.tilt_lock_flag = 0;
                     if self.tilt_timeout_timer != 0 {
@@ -312,6 +313,7 @@ impl Sim {
                 self.unknown_p78 = 0;
                 self.extra_balls = 0;
                 self.multiball_count = 0;
+                self.ball_locked_counter = 0;
                 self.multiball_flag = false;
                 self.replay_active_flag = 0;
                 self.replay_timer = 0;
@@ -368,7 +370,8 @@ impl Sim {
                 self.comp_message(i, codes::SET_TILT_LOCK, 0.0);
             }
             let lg = self.light_group;
-            self.light_group_message(lg, codes::TLIGHT_RESET_TIMED, 0.0);
+            // TPinballTable.cpp:303: TLightTurnOffTimed (code 8).
+            self.light_group_message(lg, codes::TLIGHT_TURN_OFF_TIMED, 0.0);
             self.tilt_lock_flag = 1;
             self.table_control_handler(codes::SET_TILT_LOCK);
         }

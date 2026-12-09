@@ -691,9 +691,9 @@ impl Sim {
                 let lights = self.comps[idx].st.light_list.clone();
                 for light in lights {
                     if self.rng.rand() % 100 > 70 {
-                        // RandFloat() stays double through the expression.
-                        let rand_val =
-                            (self.rng.rand_float_f64() * f64::from(value) * 3.0 + 0.1) as f32;
+                        // RandFloat() returns float in the patched oracle,
+                        // so the whole expression rounds at f32 steps.
+                        let rand_val = self.rng.rand_float_f32() * value * 3.0 + 0.1;
                         self.comp_message(light, codes::TLIGHT_TURN_ON_TIMED, rand_val);
                     }
                 }
@@ -1178,22 +1178,24 @@ impl Sim {
                 st.plunger_boost = 0.0;
                 st.threshold = 1_000_000_000.0;
                 st.some_counter = 0;
-                if st.ball_feed_timer != 0 {
-                    self.timers.kill_id(st.ball_feed_timer);
-                }
-                if st.pullback_timer != 0 {
-                    self.timers.kill_id(st.pullback_timer);
-                }
-                if st.released_timer != 0 {
-                    self.timers.kill_id(st.released_timer);
-                }
+                // timer::kill(callback) removes EVERY outstanding entry
+                // with that callback, not just the newest.
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerBallFeed(idx));
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerPullback(idx));
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerReleased(idx));
+                st.ball_feed_timer = 0;
+                st.pullback_timer = 0;
+                st.released_timer = 0;
             }
             codes::SET_TILT_LOCK => {
                 let st = &mut self.comps[idx].st;
                 st.some_counter = 0;
-                if st.ball_feed_timer != 0 {
-                    self.timers.kill_id(st.ball_feed_timer);
-                }
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerBallFeed(idx));
+                st.ball_feed_timer = 0;
             }
             codes::PLUNGER_INPUT_RELEASED | codes::RESUME | codes::LOOSE_FOCUS => {
                 let (started, some_counter) = {
@@ -1226,15 +1228,15 @@ impl Sim {
                 st.plunger_boost = 0.0;
                 st.threshold = 1_000_000_000.0;
                 st.some_counter = 0;
-                if st.ball_feed_timer != 0 {
-                    self.timers.kill_id(st.ball_feed_timer);
-                }
-                if st.pullback_timer != 0 {
-                    self.timers.kill_id(st.pullback_timer);
-                }
-                if st.released_timer != 0 {
-                    self.timers.kill_id(st.released_timer);
-                }
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerBallFeed(idx));
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerPullback(idx));
+                self.timers
+                    .kill_callback(&TimerCallback::PlungerReleased(idx));
+                st.ball_feed_timer = 0;
+                st.pullback_timer = 0;
+                st.released_timer = 0;
             }
             _ => {}
         }
@@ -1559,11 +1561,14 @@ impl Sim {
                     .set(v, TimerCallback::SinkTimer(idx), self.time_ticks);
                 self.comps[idx].st.sink_timer = t;
             }
+            codes::PLAYER_CHANGED => {
+                // timer::kill(TimerExpired): remove every sink timer.
+                self.timers.kill_callback(&TimerCallback::SinkTimer(idx));
+                self.comps[idx].st.sink_timer = 0;
+            }
             codes::RESET => {
+                self.timers.kill_callback(&TimerCallback::SinkTimer(idx));
                 let c = &mut self.comps[idx];
-                if c.st.sink_timer != 0 {
-                    self.timers.kill_id(c.st.sink_timer);
-                }
                 c.st.sink_timer = 0;
                 c.message_field = 0;
                 for p in c.st.target_player.iter_mut() {

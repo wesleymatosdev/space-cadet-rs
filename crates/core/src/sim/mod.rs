@@ -1257,7 +1257,7 @@ impl TimerSystem {
     /// `kill(id)` form covers every current call site) but part of the
     /// `timer.cpp` port.
     #[allow(dead_code)]
-    fn kill_callback(&mut self, callback: &TimerCallback) -> usize {
+    pub(crate) fn kill_callback(&mut self, callback: &TimerCallback) -> usize {
         let before = self.active.len();
         self.active.retain(|e| &e.callback != callback);
         before - self.active.len()

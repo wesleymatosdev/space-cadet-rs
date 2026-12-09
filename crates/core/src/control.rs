@@ -32,6 +32,10 @@ pub enum StrId {
     String151,
     String152,
     String153,
+    String157,
+    String158,
+    String159,
+    String160,
     String161,
     String162,
     String163,
@@ -70,15 +74,15 @@ pub enum StrId {
 /// English resource strings (`get_rc_string`).
 pub fn rc_string(id: StrId) -> &'static str {
     match id {
-        StrId::String101 => "Replay Ball",
+        StrId::String101 => "Replay Awarded",
         StrId::String102 => "Ball Locked",
         StrId::String104 => "Bonus Awarded\n%ld",
-        StrId::String105 => "Bonus Acquired",
+        StrId::String105 => "Bonus Activated",
         StrId::String106 => "Weapons Upgraded",
         StrId::String107 => "Engine Upgraded",
         StrId::String110 => "Extra Ball",
         StrId::String111 => "Reflex Shot Award\n%ld",
-        StrId::String116 => "Jackpot Acquired",
+        StrId::String116 => "Jackpot Activated",
         StrId::String117 => "Multiball",
         StrId::String122 => "Skill Shot\n%ld",
         StrId::String125 => "F2 Starts New Game",
@@ -89,8 +93,12 @@ pub fn rc_string(id: StrId) -> &'static str {
         StrId::String146 => "Gravity Well",
         StrId::String150 => "Wormhole",
         StrId::String151 => "Awaiting Deployment",
-        StrId::String152 => "Flag Lights Lit",
+        StrId::String152 => "Flags Upgraded",
         StrId::String153 => "Bonus Hold",
+        StrId::String157 => "Field Multiplier 2x",
+        StrId::String158 => "Field Multiplier 3x",
+        StrId::String159 => "Field Multiplier 5x",
+        StrId::String160 => "Field Multiplier 10x",
         StrId::String161 => "Launch Training",
         StrId::String162 => "Reentry Training",
         StrId::String163 => "Launch Training",
@@ -391,7 +399,18 @@ impl Sim {
             ControlFn::LeftFlipper | ControlFn::RightFlipper => {}
             ControlFn::Plunger => self.plunger_control(code),
             ControlFn::BoosterTarget => self.booster_target_control(code, comp),
-            ControlFn::JackpotLight | ControlFn::BonusLight => {}
+            ControlFn::JackpotLight => {
+                // The lite60 60s TurnOnTimed expiry clears the jackpot flag
+                // (control.cpp:1848-1852).
+                if code == codes::CONTROL_TIMER_EXPIRED {
+                    self.jackpot_score_flag = false;
+                }
+            }
+            ControlFn::BonusLight => {
+                if code == codes::CONTROL_TIMER_EXPIRED {
+                    self.bonus_score_flag = false;
+                }
+            }
             ControlFn::MedalTarget => self.medal_target_control(code, comp),
             ControlFn::MedalLightGroup => {
                 self.medal_light_group_control(code, comp);
@@ -1159,18 +1178,22 @@ impl Sim {
             let score = self.get_scoring(comp, 1);
             self.add_score(score);
             let top_target_lights = self.comp_by_name("top_target_lights");
-            self.light_group_message(
-                top_target_lights,
+            // control.cpp:2673: the control fn sends the group message with
+            // 2.0 and arms the 30s notify timer.
+            self.multiplier_light_group_control(
                 codes::TLIGHT_GROUP_RESET_AND_TURN_ON,
-                0.0,
+                top_target_lights,
             );
             let active = self.light_group_on_count(top_target_lights);
-            self.score_multiplier = match active {
-                1 => 1,
-                2 => 2,
-                3 => 3,
-                _ => 4,
+            let (multiplier, text) = match active {
+                1 => (1, StrId::String157),
+                2 => (2, StrId::String158),
+                3 => (3, StrId::String159),
+                _ => (4, StrId::String160),
             };
+            self.score_multiplier = multiplier;
+            let text = rc_string(text);
+            self.info_text_display(text, 2.0);
             for t in [t9, t8, t7] {
                 self.comps[t].message_field = 0;
                 self.comp_message(t, codes::TPOPUP_TARGET_ENABLE, 0.0);
@@ -1888,25 +1911,27 @@ fn wormhole_arrays(index: usize) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// `MissionRcArray[mission - 2]` (English).
+/// `MissionRcArray[mission - 2]` — STRING161..177 English entries
+/// (translations.cpp:1724-2195, including the duplicated Training pair).
 fn mission_rc_string(index: i32) -> &'static str {
     match index {
-        0 => "Launch Training",
-        1 => "Reentry Training",
-        2 => "Science Mission",
-        3 => "Stray Comet",
-        4 => "Black Hole Threat",
-        5 => "Space Radiation",
-        6 => "Bug Hunt",
-        7 => "Alien Menace",
-        8 => "Rescue Mission",
-        9 => "Satellite",
-        10 => "Reconnaissance",
-        11 => "Doomsday Machine",
-        12 => "Cosmic Plague",
-        13 => "Secret Mission",
-        14 => "Time Warp",
-        15 => "Maelstrom",
+        0 => "Target Practice",
+        1 => "Launch Training",
+        2 => "Re-Entry Training",
+        3 => "Science",
+        4 => "Stray Comet",
+        5 => "Black Hole",
+        6 => "Space Radiation",
+        7 => "Bug Hunt",
+        8 => "Alien Menace",
+        9 => "Rescue",
+        10 => "Satellite Retrieval",
+        11 => "Recon",
+        12 => "Doomsday Machine",
+        13 => "Cosmic Plague",
+        14 => "Secret",
+        15 => "Time Warp",
+        16 => "Maelstrom",
         _ => "Mission",
     }
 }

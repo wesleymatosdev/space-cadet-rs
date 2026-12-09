@@ -216,6 +216,9 @@ pub fn wav_durations(dat: &dat::DatFile, dir: &str, full_tilt_mode: bool) -> Vec
                     _ => None,
                 });
             if let Some(name) = file_name {
+                // loader::get_sound_id: duration starts at -1 for the 202
+                // case and stays there when no candidate file opens.
+                duration = -1.0;
                 let name = String::from_utf8_lossy(&name)
                     .trim_end_matches('\0')
                     .to_owned();
@@ -224,12 +227,9 @@ pub fn wav_durations(dat: &dat::DatFile, dir: &str, full_tilt_mode: bool) -> Vec
                 } else {
                     name.clone()
                 };
-                // The reference tries the lower-case name first, then the
-                // upper-cased one.
-                let mut candidates = vec![full.clone(), full.to_uppercase()];
-                if full_tilt_mode {
-                    candidates.insert(1, format!("sound/{}", full.to_uppercase()));
-                }
+                // The reference tries the path as-is, then upper-cases the
+                // WHOLE path (so FT tries [sound/x, SOUND/X]).
+                let candidates = [full.clone(), full.to_uppercase()];
                 for cand in candidates {
                     let p = Path::new(dir).join(&cand);
                     if let Ok(mut f) = std::fs::File::open(&p) {

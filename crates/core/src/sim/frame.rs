@@ -310,11 +310,11 @@ impl Sim {
                 self.hole_field_effect(comp, ball_idx, dst);
             }
             ComponentKind::Ramp => {
-                // TRamp::FieldEffect
+                // TRamp::FieldEffect — fused like the TTableLayer twin.
                 let mult = self.comps[comp].st.ramp_ball_field_mult;
                 let ball = &self.balls[ball_idx];
-                dst.x = ball.ramp_field_force.x - ball.direction.x * ball.speed * mult;
-                dst.y = ball.ramp_field_force.y - ball.direction.y * ball.speed * mult;
+                dst.x = (-(ball.direction.x * ball.speed)).mul_add(mult, ball.ramp_field_force.x);
+                dst.y = (-(ball.direction.y * ball.speed)).mul_add(mult, ball.ramp_field_force.y);
             }
             _ => {}
         }
@@ -337,7 +337,8 @@ impl Sim {
                 let gdvm = self.gravity_dir_vect_mult;
                 let z_set = self.comps[comp].st.hole_z_set_value;
                 let ball = &mut self.balls[ball_idx];
-                ball.direction_z -= gdvm * ball.time_delta * gmult;
+                // THole.cpp:107: `Z -= A * B * C` fuses to one rounded fma.
+                ball.direction_z = (-(gdvm * ball.time_delta)).mul_add(gmult, ball.direction_z);
                 ball.position.z += ball.direction_z;
                 if ball.position.z <= z_set {
                     let mask = self.comps[comp].st.hole_collision_mask;
@@ -1103,7 +1104,7 @@ impl Sim {
                 self.kickback_collision(comp, ball_idx, next_position, direction);
             }
             ComponentKind::Kickout => {
-                self.kickout_collision(comp, ball_idx, next_position, distance);
+                self.kickout_collision(comp, ball_idx, next_position, distance, edge);
             }
             ComponentKind::Hole => {
                 self.hole_collision(comp, ball_idx, next_position, direction);
@@ -1539,12 +1540,14 @@ impl Sim {
     }
 
     /// `TKickout::Collision`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn kickout_collision(
         &mut self,
         comp: usize,
         ball_idx: usize,
         next_position: Vec2,
         distance: f32,
+        edge: usize,
     ) {
         let captured = self.comps[comp].st.ball_captured_flag;
         if captured == 0 {
@@ -1563,7 +1566,6 @@ impl Sim {
                 b.position.x = center.x;
                 b.position.y = center.y;
                 b.collision_disabled_flag = true;
-                b.collision_mask = 1;
                 self.comps[comp].st.original_ball_z = b.position.z;
                 b.position.z = set_z;
             }
@@ -1574,6 +1576,7 @@ impl Sim {
                 self.control_handler(codes::CONTROL_COLLISION, comp);
             }
         } else {
+            self.not_again(ball_idx, edge);
             let b = &mut self.balls[ball_idx];
             b.position.x = next_position.x;
             b.position.y = next_position.y;
@@ -2006,6 +2009,7 @@ impl Sim {
                 let mut ray = Ray {
                     collision_mask: b.collision_mask,
                     origin: Vec2::new(b.position.x, b.position.y),
+                    min_distance: 0.002,
                     ..Ray::default()
                 };
                 let rot_origin = {
@@ -2062,9 +2066,9 @@ impl Sim {
     }
 }
 
-/// `maths::magnitudeSq` for the stuck checks.
+/// `maths::magnitudeSq` for the stuck checks; fused like the reference.
 fn magnitude_sq(v: Vec2) -> f32 {
-    v.x * v.x + v.y * v.y
+    v.x.mul_add(v.x, v.y * v.y)
 }
 
 /// `maths::cross` for two 2D vectors (fused like the reference build).
@@ -2134,8 +2138,8 @@ pub fn distance_to_flipper(fe: &mut FlipperEdge, ray1: &Ray, ray2: &mut Ray) -> 
             ray2.origin = fe.line_b.ray_intersect;
         }
         2 | 3 => {
-            ray2.origin.x = distance * ray1.direction.x + ray1.origin.x;
-            ray2.origin.y = distance * ray1.direction.y + ray1.origin.y;
+            ray2.origin.x = distance.mul_add(ray1.direction.x, ray1.origin.x);
+            ray2.origin.y = distance.mul_add(ray1.direction.y, ray1.origin.y);
             let center = if distance_type == 2 {
                 fe.circlebase.center
             } else {

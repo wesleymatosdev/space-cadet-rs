@@ -37,22 +37,20 @@ impl TestRng {
         (self.state >> 16) & 0x7fff
     }
 
-    /// `RandFloat()` from the patched `pch.h`:
-    /// `Rand() / (double)kRandMax`, consumed as `float` by callers. The
-    /// division happens in `f64` in the reference; callers convert to `f32`
-    /// where the C++ variable is `float`, and keep `f64` where the C++
-    /// expression propagates `double` (e.g. `TLightGroup` animation
-    /// timings). We expose both:
-    /// [`rand_float_f32`](Self::rand_float_f32) and
-    /// [`rand_float_f64`](Self::rand_float_f64).
-    pub fn rand_float_f64(&mut self) -> f64 {
-        f64::from(self.rand()) / f64::from(RAND_MAX)
+    /// `RandFloat()` from the patched `pch.h`. The patch wraps the
+    /// quotient in `static_cast<float>`, so RandFloat() *returns* float —
+    /// every consumer computes at f32 precision and this is the method the
+    /// port's call sites use.
+    pub fn rand_float_f32(&mut self) -> f32 {
+        (f64::from(self.rand()) / f64::from(RAND_MAX)) as f32
     }
 
-    /// `RandFloat()` immediately narrowed to `float` (`float rnd =
-    /// RandFloat();` call sites such as `TBall::throw_ball`).
-    pub fn rand_float_f32(&mut self) -> f32 {
-        self.rand_float_f64() as f32
+    /// f64 view of the same draw; kept for the rare audit path that wants
+    /// the pre-narrowing value. Simulation call sites use
+    /// [`rand_float_f32`](Self::rand_float_f32).
+    #[allow(dead_code)]
+    pub fn rand_float_f64(&mut self) -> f64 {
+        f64::from(self.rand()) / f64::from(RAND_MAX)
     }
 }
 
