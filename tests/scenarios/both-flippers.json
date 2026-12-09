@@ -1,0 +1,43 @@
+{
+	"name": "both-flippers",
+	"dt_ms": 16.666,
+	"ticks": 2500,
+	"inputs": [
+		{
+			"tick": 502,
+			"event": "plunger_fire"
+		},
+		{
+			"tick": 700,
+			"event": "left_flipper_down"
+		},
+		{
+			"tick": 705,
+			"event": "right_flipper_down"
+		},
+		{
+			"tick": 720,
+			"event": "left_flipper_up"
+		},
+		{
+			"tick": 725,
+			"event": "right_flipper_up"
+		},
+		{
+			"tick": 900,
+			"event": "left_flipper_down"
+		},
+		{
+			"tick": 905,
+			"event": "right_flipper_down"
+		},
+		{
+			"tick": 930,
+			"event": "left_flipper_up"
+		},
+		{
+			"tick": 935,
+			"event": "right_flipper_up"
+		}
+	]
+}

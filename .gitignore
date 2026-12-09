@@ -1,7 +1,11 @@
 /target
 /game_files
 /reference
+/reference/
 /dist
 /dist-web
+/tools/reference/reference/
+/tools/reference/build*/
+/tools/reference/bin/
 **/*.rs.bk
 .DS_Store

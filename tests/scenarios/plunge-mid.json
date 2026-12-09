@@ -1,0 +1,9 @@
+{
+	"name": "plunge-mid",
+	"dt_ms": 16.666,
+	"ticks": 3000,
+	"inputs": [
+		{"tick": 500, "event": "plunger_down"},
+		{"tick": 558, "event": "plunger_up"}
+	]
+}

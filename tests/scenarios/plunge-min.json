@@ -1,0 +1,9 @@
+{
+	"name": "plunge-min",
+	"dt_ms": 16.666,
+	"ticks": 3000,
+	"inputs": [
+		{"tick": 500, "event": "plunger_down"},
+		{"tick": 502, "event": "plunger_up"}
+	]
+}
