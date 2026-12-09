@@ -42,7 +42,7 @@ fn decode85_byte(c: u8) -> u32 {
 /// Base85 decode, port of ImGui `Decode85`: 5 chars -> 4 little-endian bytes.
 fn decode85(src: &[u8]) -> Vec<u8> {
     let mut dst = Vec::with_capacity(src.len() / 5 * 4);
-    for chunk in src.chunks_exact(5) {
+    for chunk in src.as_chunks::<5>().0 {
         let tmp = decode85_byte(chunk[0])
             + 85 * (decode85_byte(chunk[1])
                 + 85 * (decode85_byte(chunk[2])

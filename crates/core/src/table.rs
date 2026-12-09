@@ -301,7 +301,7 @@ pub fn build_table(dat: &DatFile, full_tilt_mode: bool) -> BuildResult<Table> {
         return Err(TableError::MissingGroup(b"table_objects"));
     }
     let objects = b.loader.query_iattribute(group_index_objects, 1025)?;
-    for pair in objects.chunks_exact(2) {
+    for pair in objects.as_chunks::<2>().0 {
         let object_type = pair[0];
         let group_index = i32::from(pair[1]);
         match object_type {

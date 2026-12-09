@@ -580,8 +580,8 @@ pub fn load_records(data: &[u8], full_tilt_mode: bool) -> Result<DatFile, DatErr
                     if stride * height * 2 == length {
                         let bytes = r.take(length.max(0) as usize)?;
                         let mut data = Vec::with_capacity(bytes.len() / 2);
-                        for pair in bytes.chunks_exact(2) {
-                            data.push(u16::from_le_bytes([pair[0], pair[1]]));
+                        for pair in bytes.as_chunks::<2>().0 {
+                            data.push(u16::from_le_bytes(*pair));
                         }
                         let index = media.zmaps.len() as u32;
                         media.zmaps.push(ZMap16 {
@@ -833,15 +833,19 @@ pub fn short_value(bytes: &[u8]) -> Option<i16> {
 /// Splits an i16 field payload into its elements (`ShortArray`).
 pub fn short_array(bytes: &[u8]) -> Vec<i16> {
     bytes
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b))
         .collect()
 }
 
 /// Splits an f32 field payload into its elements (`FloatArray`).
 pub fn float_array(bytes: &[u8]) -> Vec<f32> {
     bytes
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect()
 }
