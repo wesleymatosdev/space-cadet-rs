@@ -1,0 +1,7 @@
+/target
+/game_files
+/reference
+/dist
+/dist-web
+**/*.rs.bk
+.DS_Store
