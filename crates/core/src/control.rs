@@ -1472,6 +1472,10 @@ impl Sim {
 
                     let kickout1 = self.comp_by_name("a_kout1");
                     self.gravity_well_kickout_control(codes::RESET, kickout1);
+                    // control.cpp:2864: the gravity-well light goes out
+                    // right after the kickout reset.
+                    let lite62 = self.comp_by_name("lite62");
+                    self.comp_message(lite62, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
 
                     let lite4 = self.comp_by_name("lite4");
                     self.comps[lite4].message_field = 0;
