@@ -8,7 +8,12 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+space-cadet-core = { path = "../core" }
 
 [[bin]]
 name = "sc-trace"
 path = "src/bin/sc_trace.rs"
+
+[[bin]]
+name = "sc-table-dump"
+path = "src/bin/sc_table_dump.rs"
