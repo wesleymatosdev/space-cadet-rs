@@ -1,0 +1,13 @@
+[package]
+name = "space-cadet-web"
+description = "WASM shell for the Space Cadet port (wasm-bindgen + web-sys canvas)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasm-bindgen.workspace = true
+web-sys.workspace = true

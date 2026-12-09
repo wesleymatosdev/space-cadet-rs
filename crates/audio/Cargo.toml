@@ -1,0 +1,8 @@
+[package]
+name = "space-cadet-audio"
+description = "WAV decode/playback and MIDI music behind a backend trait for the Space Cadet port."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

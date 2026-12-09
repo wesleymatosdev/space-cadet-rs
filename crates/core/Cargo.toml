@@ -1,0 +1,8 @@
+[package]
+name = "space-cadet-core"
+description = "Deterministic core of the Space Cadet port: DAT data, maths/edges, ball, components, table, rules, scoring."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
