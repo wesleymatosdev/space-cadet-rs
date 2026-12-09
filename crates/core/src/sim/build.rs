@@ -587,8 +587,7 @@ impl Sim {
         // assigned first and Y is computed from the NEW x. Reachable at
         // nonzero angles (UnstuckBall throws at 90°), so replicate the
         // exact assignment order.
-        let s = angle.sin();
-        let c = angle.cos();
+        let (s, c) = crate::maths::sin_cos(angle);
         dir.x = c * dir.x - s * dir.y;
         dir.y = s * dir.x + c * dir.y;
 
@@ -2852,8 +2851,8 @@ pub fn ray_intersect_circle(ray: &Ray, circle: &Circle) -> f32 {
 
 /// `TFlipperEdge::set_control_points`.
 pub fn flipper_set_control_points(fe: &mut FlipperEdge, angle: f32) {
-    let sin = angle.sin();
-    let cos = angle.cos();
+    // maths::SinCos computes in double.
+    let (sin, cos) = crate::maths::sin_cos(angle);
     fe.a1 = fe.a1_src;
     fe.a2 = fe.a2_src;
     fe.b1 = fe.b1_src;
@@ -2881,6 +2880,8 @@ pub fn flipper_set_control_points(fe: &mut FlipperEdge, angle: f32) {
 pub fn rotate_pt(point: &mut Vec2, sin: f32, cos: f32, origin: Vec2) {
     let x_offset = point.x - origin.x;
     let y_offset = point.y - origin.y;
+    // P1-verified plain form: the reference compiles RotatePt without
+    // contraction visible at the dump/trace level.
     point.x = x_offset * cos - y_offset * sin + origin.x;
     point.y = x_offset * sin + y_offset * cos + origin.y;
 }

@@ -2024,8 +2024,8 @@ impl Sim {
                     };
                     fe.rot_origin
                 };
-                let sin = (-delta_angle).sin();
-                let cos = (-delta_angle).cos();
+                // maths::SinCos(-deltaAngle, ...): double-precision.
+                let (sin, cos) = crate::maths::sin_cos(-delta_angle);
                 let mut ball_pos_rot = ray.origin;
                 rotate_pt(&mut ball_pos_rot, sin, cos, rot_origin);
                 ray.direction =
