@@ -40,10 +40,15 @@ SDL_VIDEODRIVER=dummy tools/reference/build.sh
 
 Build notes: the reference's CMakeLists targets both arm64 and x86_64 on
 Apple, but the locally installed SDL libraries are arm64-only, so the patch
-pins the two test tool targets to arm64 (`OSX_ARCHITECTURES`) without
-touching the game target. The CMake runtime output goes to
-`reference/bin/`; `build.sh` copies the binaries to `bin/` (rm before cp:
-macOS kills binaries whose signed pages are overwritten in place).
+pins every target to arm64 (`OSX_ARCHITECTURES`) — the x86_64 slice cannot
+link (undefined SDL symbols). The game target also compiles
+`trace_hook.cpp` (the patched `loader.cpp` references it); the hook is
+inert there — every entry point no-ops unless `trace_hook::Init` opens the
+output file, and only the test tools' mains call it, so plain
+`cmake --build` (all targets) keeps working on a patched tree. The CMake
+runtime output goes to `reference/bin/`; `build.sh` copies the binaries to
+`bin/` (rm before cp: macOS kills binaries whose signed pages were
+overwritten in place).
 
 ### Scenario runner
 
@@ -96,6 +101,29 @@ orphan a golden trace recorded from different content. See
 `TRACE_SCHEMA.md` for the output format and the determinism caveats
 (libc `rand()` in gameplay, `time_ticks` accumulation, plunger release
 window).
+
+### Plunger release timing (why scripted plunges need phase-aligned ticks)
+
+The release kick only reaches the ball when a ball–plunger-face collision
+lands inside the 25 ms `PullbackDelay` window that opens on release. At
+rest the ball micro-bounces on the face on a deterministic cadence: at
+`dt_ms` 16.666 the face contacts land on ticks ≡ 3 (mod 4) (e.g. 503,
+507, 511), so a release at tick ≡ 2 or 3 (mod 4) catches one and a
+release at ≡ 0 or 1 misses. Kick strength is set by the hold length
+(Boost grows ~1 per 2 ticks held); a 2-tick hold kicks with speed ≈ 2 —
+not enough to leave the plunger lane no matter the phase.
+
+Two scenarios pin this behavior from both sides:
+
+- `plunge-min` — minimum-power launch: pull at tick 500, release at 526
+  (phase-aligned, ~26-tick hold → kick speed ≈ 15). The ball leaves the
+  plunger lane, takes the 15000-point rollover at tick 641, drains and
+  re-deploys; final score 15000.
+- `plunge-nokick` — negative control: release at tick 504, deliberately
+  between two face contacts, so the window expires with no collision and
+  the ball is never kicked (trace shows only the plunger pull/release
+  sounds, speed stays at micro-bounce level, score 0). This keeps the
+  no-kick path covered explicitly.
 
 ### Table-graph dump
 
