@@ -15,5 +15,9 @@ name = "sc-trace"
 path = "src/bin/sc_trace.rs"
 
 [[bin]]
+name = "sc-runner"
+path = "src/bin/sc_runner.rs"
+
+[[bin]]
 name = "sc-table-dump"
 path = "src/bin/sc_table_dump.rs"

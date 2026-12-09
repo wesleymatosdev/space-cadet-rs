@@ -27,6 +27,12 @@ pub struct Vec3 {
     pub z: f32,
 }
 
+impl Vec3 {
+    pub const fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+}
+
 /// Line segment geometry, ported from `maths::line_init` (`line_type`).
 ///
 /// Only the fields the table dump and later collision code need are kept:
