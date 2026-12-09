@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gate:
+    name: fmt + clippy + test + builds (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Every cargo step runs with --locked: CI fails if Cargo.lock would change,
+      # so dependency versions (including the pinned wasm-bindgen 0.2.104) stay
+      # exactly as committed.
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build core for wasm32-unknown-unknown
+        run: cargo build --locked --target wasm32-unknown-unknown -p space-cadet-core
+
+      # apps/macos is compile-proof only in CI (no GUI on Linux runners).
+      # winit 0.30 and softbuffer 0.4 load their X11/Wayland libraries via
+      # dlopen at runtime, so they compile headless with no apt packages.
+      - name: Check macOS shell compiles headless
+        run: cargo check --locked -p space-cadet-macos
