@@ -11,7 +11,7 @@ Faithful Rust port of *3D Pinball for Windows – Space Cadet*: a native **macOS
 
 ## Determinism facts (why this is testable)
 
-- Gameplay has **no randomness**: `rand()` is only used in `TLightGroup` for cosmetic light animation. Physics and rules are deterministic given inputs and time steps.
+- **RNG (corrected during P0):** unseeded `std::rand()` **is gameplay-relevant** — it feeds `TBall::throw_ball` (kickouts/sinks/plunger launch), `TPlunger::Collision`, the per-step gravity field noise (`TTableLayer::FieldEffect`), and `TLightGroup` cosmetics. Because it is never seeded, the stock game still plays out a fixed sequence per process — but that sequence is the host libc's. The test patches therefore replace every gameplay `rand()` call site with a **fixed-seed PRNG defined in `tools/reference/patches/`** (applied only by `build.sh`), documented in `tools/reference/TRACE_SCHEMA.md`; golden traces are recorded from the patched reference and the Rust port replicates that exact PRNG. Physics and rules remain deterministic given inputs, time steps, and the PRNG state.
 - Math is `float` (f32). The Rust port uses `f32` everywhere in `core`, never fast-math, never `std::time` (the shell passes `dt` in).
 - Traces are compared with a tolerance (`--eps`, default `1e-4`, relative) and the compare tool reports the **first divergent tick** with context. Bit-exactness (porting libm functions) is a stretch goal, not a gate.
 
