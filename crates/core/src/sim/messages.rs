@@ -1291,13 +1291,11 @@ impl Sim {
                 let motion = self.flipper_set_motion(edge, code);
                 self.comps[idx].message_field = motion;
             }
-            codes::PLAYER_CHANGED | codes::RESET => {
-                if self.comps[idx].message_field != 0 {
-                    let edge = self.comps[idx].edges[0];
-                    self.flipper_edge_reset_control_points(edge);
-                    self.comps[idx].message_field = 0;
-                    self.flipper_set_motion(edge, codes::RESET);
-                }
+            codes::PLAYER_CHANGED | codes::RESET if self.comps[idx].message_field != 0 => {
+                let edge = self.comps[idx].edges[0];
+                self.flipper_edge_reset_control_points(edge);
+                self.comps[idx].message_field = 0;
+                self.flipper_set_motion(edge, codes::RESET);
             }
             _ => {}
         }
