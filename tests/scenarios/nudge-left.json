@@ -1,0 +1,27 @@
+{
+	"name": "nudge-left",
+	"dt_ms": 16.666,
+	"ticks": 2500,
+	"inputs": [
+		{
+			"tick": 502,
+			"event": "plunger_fire"
+		},
+		{
+			"tick": 800,
+			"event": "nudge_left_down"
+		},
+		{
+			"tick": 801,
+			"event": "nudge_left_up"
+		},
+		{
+			"tick": 1000,
+			"event": "nudge_left_down"
+		},
+		{
+			"tick": 1001,
+			"event": "nudge_left_up"
+		}
+	]
+}
