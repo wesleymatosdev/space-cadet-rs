@@ -384,14 +384,8 @@ impl Sim {
     /// `nudge::_nudge`: kick every free ball by (xDiff, yDiff)/2.
     pub(crate) fn nudge_apply(&mut self, x_diff: f32, y_diff: f32) {
         let accel = Vec2::new(x_diff * 0.5, y_diff * 0.5);
-        let n = self.balls.len();
-        for i in 0..n {
-            let (active, has_comp) = {
-                let b = &self.balls[i];
-                (b.active_flag, b.collision_comp.is_some())
-            };
-            if active && !has_comp {
-                let b = &mut self.balls[i];
+        for b in &mut self.balls {
+            if b.active_flag && b.collision_comp.is_none() {
                 b.direction.x *= b.speed;
                 b.direction.y *= b.speed;
                 b.direction.x += accel.x;
