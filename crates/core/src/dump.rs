@@ -190,6 +190,24 @@ fn media_index_maps(dat: &DatFile) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
     (bmp_map, zmap_map)
 }
 
+/// The dump's sound list: every `ShortValue == 202` group in group order,
+/// 1-based, uncapped — exactly what the reference `DumpSounds` emits
+/// (unlike [`crate::loader::Loader`], whose fixed 64-entry sound table
+/// mirrors the reference *runtime* cap).
+pub fn sound_groups(dat: &DatFile) -> Vec<usize> {
+    let mut out = Vec::new();
+    for group_index in 0..dat.groups.len() {
+        let is_sound = dat
+            .field(group_index, FieldTypes::ShortValue)
+            .and_then(short_value)
+            .is_some_and(|value| value == 202);
+        if is_sound {
+            out.push(group_index);
+        }
+    }
+    out
+}
+
 /// Renders the full dump document (one JSON line + `\n`).
 pub fn table_dump_json(
     dat: &DatFile,
@@ -305,21 +323,19 @@ pub fn table_dump_json(
     out.extend_from_slice(b"]}");
 
     // --- sounds ------------------------------------------------------------
-    // Sound list, derived exactly like loader::loadfrom (ShortValue == 202),
-    // indexed 1-based in group order.
+    // Sound list per the reference DumpSounds: every ShortValue == 202 group
+    // in group order, 1-based, uncapped (unlike Loader's fixed 64-entry
+    // sound table, which mirrors loader::loadfrom's runtime cap).
     out.extend_from_slice(b",\"sounds\":[");
     let mut first = true;
-    for (index, group) in crate::loader::Loader::new(dat)
-        .sound_groups
-        .iter()
-        .enumerate()
-        .skip(1)
-    {
+    for (index, group_index) in sound_groups(dat).iter().enumerate() {
         if !first {
             out.push(b',');
         }
         first = false;
-        out.extend_from_slice(format!("{{\"index\":{index},\"group\":{group}}}").as_bytes());
+        out.extend_from_slice(
+            format!("{{\"index\":{},\"group\":{}}}", index + 1, group_index).as_bytes(),
+        );
     }
     out.push(b']');
 

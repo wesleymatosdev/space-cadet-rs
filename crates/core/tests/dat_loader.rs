@@ -220,6 +220,29 @@ fn zero_header_zmap_is_skipped_like_groups_497_498() {
 }
 
 #[test]
+fn dump_sound_list_is_uncapped() {
+    // The dump's sounds section follows the reference DumpSounds (every
+    // ShortValue == 202 group, unbounded); only the runtime Loader applies
+    // the reference loader's fixed 64-entry table.
+    let groups: Vec<Vec<Vec<u8>>> = (0..70)
+        .map(|i| {
+            vec![
+                short_value_entry(202),
+                group_name_entry(format!("snd{i}").as_bytes()),
+            ]
+        })
+        .collect();
+    let bytes = make_dat(&groups);
+    let dat = parse(&bytes, true).expect("parse");
+    let dump_sounds = space_cadet_core::dump::sound_groups(&dat);
+    assert_eq!(dump_sounds.len(), 70);
+    assert_eq!(dump_sounds[64], 64);
+    // Runtime loader keeps the 64-entry cap (indices 0..64 -> 64 sounds).
+    let loader = space_cadet_core::loader::Loader::new(&dat);
+    assert_eq!(loader.sound_groups.len(), 65);
+}
+
+#[test]
 fn fnv1a_known_vectors() {
     assert_eq!(fnv1a(b""), 0xcbf29ce484222325);
     assert_eq!(fnv1a(b"a"), 0xaf63dc4c8601ec8c);
