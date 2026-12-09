@@ -36,6 +36,24 @@ pub fn format_g9(value: f32) -> String {
             "0".to_string()
         };
     }
+    // Non-finite values never occur in the dumped data (all floats come from
+    // the DAT or f32 arithmetic that stays finite), but match printf's
+    // spellings rather than panicking if one ever does (glibc: inf/-inf/
+    // nan/-nan).
+    if v.is_infinite() {
+        return if v < 0.0 {
+            "-inf".to_string()
+        } else {
+            "inf".to_string()
+        };
+    }
+    if v.is_nan() {
+        return if v.is_sign_negative() {
+            "-nan".to_string()
+        } else {
+            "nan".to_string()
+        };
+    }
     // `{:.8e}` gives one leading digit plus 8 fraction digits = 9
     // significant digits, correctly rounded, with any carry normalized into
     // the exponent — matching glibc's correctly-rounded %.9g.

@@ -189,7 +189,11 @@ fn lit(output: &mut [u8], dout: usize, data: &[u8]) {
 
 /// Decompresses and parses the embedded `pbmsg_ft` font.
 pub fn decompressed_msg_font() -> Option<MsgFont> {
-    let compressed = decode85(PB_MSGFT_BASE85.as_bytes());
+    // The vendored blob file carries no trailing newline; trim any trailing
+    // whitespace defensively so a future edit can't turn the final base85
+    // group into a silently dropped `chunks_exact` remainder (ImGui's
+    // decoder instead reads past the NUL — undefined behavior).
+    let compressed = decode85(PB_MSGFT_BASE85.trim_end().as_bytes());
     let raw = stb_decompress(&compressed)?;
     if raw.len() < 134 {
         return None;
