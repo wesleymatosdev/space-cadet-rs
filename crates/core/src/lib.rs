@@ -15,15 +15,20 @@
 //! - No randomness in simulation (the reference only rolls dice for cosmetic
 //!   light animation in `TLightGroup`).
 //!
-//! P0 ships compiling placeholders only; each module notes what lands there
-//! in later phases.
+//! P1 ships the DAT loader stack: `dat` (partman/GroupData port), `loader`
+//! (query layer), `table` (component/edge construction), `embedded_font`
+//! (3DPB `pbmsg_ft` injection) and `dump` (the reference-compatible table
+//! dump writer). Physics and rules land in later phases.
 #![forbid(unsafe_code)]
 
 pub mod ball;
 pub mod components;
 pub mod control;
 pub mod dat;
+pub mod dump;
+pub mod embedded_font;
 pub mod high_scores;
+pub mod loader;
 pub mod maths;
 pub mod scoring;
 pub mod table;
