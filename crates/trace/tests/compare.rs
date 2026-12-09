@@ -78,6 +78,24 @@ fn float_divergence_reports_line_tick_and_path() {
 }
 
 #[test]
+fn blank_lines_do_not_misalign_context_lookup() {
+    // A blank line shifts B's physical line numbers (the reader skips blank
+    // lines but keeps counting), so each side must report its own line.
+    let mut b = base_trace();
+    b.insert(1, String::new()); // tick n=1 now sits on line 4 in B
+    b[3] = r#"{"t":"tick","n":1,"ball":{"x":103.5,"y":199.2},"score":0}"#.to_owned();
+    let b = write_temp("blank-lines", &b);
+    let a = write_temp("blank-lines-base", &base_trace());
+
+    let out = run_compare(&a, &b, &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = stdout_of(&out);
+    assert!(stdout.contains("context A line 3"), "stdout: {stdout}");
+    assert!(stdout.contains("context B line 4"), "stdout: {stdout}");
+    assert!(stdout.contains("$.ball.x"), "stdout: {stdout}");
+}
+
+#[test]
 fn deleted_tick_is_reported_as_missing() {
     let mut b = base_trace();
     b.remove(2); // drop tick n=1

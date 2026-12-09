@@ -103,9 +103,13 @@ fn run(args: &[String]) -> Result<(), CliError> {
         }
         Ok(CompareOutcome::Mismatched(finding)) => {
             let context = match &finding {
-                Finding::Mismatch { line_no, .. } => ReportContext {
-                    raw_a: raw_line(&path_a, *line_no),
-                    raw_b: raw_line(&path_b, *line_no),
+                Finding::Mismatch {
+                    line_no_a,
+                    line_no_b,
+                    ..
+                } => ReportContext {
+                    raw_a: raw_line(&path_a, *line_no_a),
+                    raw_b: raw_line(&path_b, *line_no_b),
                     lines_a: 0,
                     lines_b: 0,
                 },
@@ -128,7 +132,8 @@ fn run(args: &[String]) -> Result<(), CliError> {
 fn print_finding(finding: &Finding, context: &ReportContext) {
     match finding {
         Finding::Mismatch {
-            line_no,
+            line_no_a,
+            line_no_b,
             tick,
             path,
             a,
@@ -137,14 +142,21 @@ fn print_finding(finding: &Finding, context: &ReportContext) {
             let tick_label = tick
                 .map(|t| format!(", tick {t}"))
                 .unwrap_or_else(|| ", header".to_owned());
-            println!("MISMATCH at line {line_no}{tick_label}, path {path}");
+            println!(
+                "MISMATCH at line {line_no_a}{line_b_label}{tick_label}, path {path}",
+                line_b_label = if line_no_a == line_no_b {
+                    String::new()
+                } else {
+                    format!(" (B: line {line_no_b})")
+                }
+            );
             println!("  A: {a}");
             println!("  B: {b}");
             if let Some(raw) = &context.raw_a {
-                println!("  context A line {line_no}: {}", truncate(raw));
+                println!("  context A line {line_no_a}: {}", truncate(raw));
             }
             if let Some(raw) = &context.raw_b {
-                println!("  context B line {line_no}: {}", truncate(raw));
+                println!("  context B line {line_no_b}: {}", truncate(raw));
             }
         }
         Finding::MissingTick {

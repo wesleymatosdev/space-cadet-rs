@@ -51,9 +51,14 @@ impl WhichFile {
 /// tick when their line counts differ.
 #[derive(Debug, Clone)]
 pub enum Finding {
-    /// A value or structure divergence at `path` on `line_no` of both files.
+    /// A value or structure divergence at `path`, reported with each file's
+    /// own line number (they can differ when one file has blank lines that
+    /// the reader skips but still counts).
     Mismatch {
-        line_no: usize,
+        /// Line number of the divergent line in file A.
+        line_no_a: usize,
+        /// Line number of the divergent line in file B.
+        line_no_b: usize,
         /// Tick number `n` of the line, if it is a tick line (the header has
         /// no `n`).
         tick: Option<u64>,
@@ -110,13 +115,19 @@ pub fn compare_files(
 }
 
 /// Compare two validated trace line lists (as returned by
-/// [`crate::reader::read_trace_lines`]). The header lines are compared
-/// first, then ticks pairwise, aligned by tick number `n`.
+/// [`crate::reader::read_trace_lines`], which guarantees a non-empty list
+/// with a valid header first). The header lines are compared first, then
+/// ticks pairwise, aligned by tick number `n`.
 pub fn compare_lines(a: &[TraceLine], b: &[TraceLine], opts: &CompareOptions) -> CompareOutcome {
+    debug_assert!(
+        !a.is_empty() && !b.is_empty(),
+        "compare_lines requires non-empty validated trace lines (read_trace_lines)"
+    );
     let (header_a, header_b) = (&a[0], &b[0]);
     if let Some((repr_a, repr_b, path)) = diff("$", &header_a.value, &header_b.value, opts.eps) {
         return CompareOutcome::Mismatched(Finding::Mismatch {
-            line_no: header_a.line_no,
+            line_no_a: header_a.line_no,
+            line_no_b: header_b.line_no,
             tick: None,
             path,
             a: repr_a,
@@ -137,7 +148,8 @@ pub fn compare_lines(a: &[TraceLine], b: &[TraceLine], opts: &CompareOptions) ->
                     diff("$", &line_a.value, &line_b.value, opts.eps)
                 {
                     return CompareOutcome::Mismatched(Finding::Mismatch {
-                        line_no: line_a.line_no,
+                        line_no_a: line_a.line_no,
+                        line_no_b: line_b.line_no,
                         tick: Some(n),
                         path,
                         a: repr_a,

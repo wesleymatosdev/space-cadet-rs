@@ -96,19 +96,25 @@ mod tests {
 
     #[test]
     fn written_trace_round_trips_and_validates() {
-        let path = PathBuf::from(std::env::temp_dir())
-            .join(format!("sc-trace-writer-test-{}.jsonl", std::process::id()));
-        let mut writer = TraceWriter::new(std::fs::File::create(&path).unwrap());
-        writer.write_header("round-trip", 16.666).unwrap();
-        let mut fields = Map::new();
-        fields.insert(
-            "ball".to_owned(),
-            serde_json::json!({ "x": 1.5, "y": -2.0 }),
-        );
-        writer.write_tick(0, &fields).unwrap();
-        writer.write_tick(1, &fields).unwrap();
-        writer.flush().unwrap();
-        drop(writer);
+        let temp = std::env::temp_dir();
+        let path = temp.join(format!("sc-trace-writer-test-{}.jsonl", std::process::id()));
+        let rewritten = temp.join(format!(
+            "sc-trace-writer-test-{}-2.jsonl",
+            std::process::id()
+        ));
+        let write_trace = |path: &PathBuf| {
+            let mut writer = TraceWriter::new(std::fs::File::create(path).unwrap());
+            writer.write_header("round-trip", 16.666).unwrap();
+            let mut fields = Map::new();
+            fields.insert(
+                "ball".to_owned(),
+                serde_json::json!({ "x": 1.5, "y": -2.0 }),
+            );
+            writer.write_tick(0, &fields).unwrap();
+            writer.write_tick(1, &fields).unwrap();
+            writer.flush().unwrap();
+        };
+        write_trace(&path);
 
         let lines = read_trace_lines(&path).expect("trace must validate");
         assert_eq!(lines.len(), 3);
@@ -116,11 +122,14 @@ mod tests {
         assert_eq!(lines[2].value["n"], 1);
         assert_eq!(lines[2].value["ball"]["x"], 1.5);
 
-        // The round trip is byte-for-byte stable.
-        let first = std::fs::read_to_string(&path).unwrap();
-        std::fs::write(&path, &first).unwrap();
-        let again = read_trace_lines(&path).unwrap();
-        assert_eq!(lines.len(), again.len());
+        // Re-serializing the same data is byte-for-byte stable.
+        write_trace(&rewritten);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            std::fs::read(&rewritten).unwrap(),
+            "serialization must be deterministic"
+        );
         std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&rewritten).unwrap();
     }
 }
