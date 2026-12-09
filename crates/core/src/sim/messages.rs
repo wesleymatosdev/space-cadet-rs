@@ -1050,10 +1050,10 @@ impl Sim {
             }
             codes::RESET => {
                 self.bargraph_reset(idx);
-                let player_count = self.player_count;
+                let player_count = self.player_count as usize;
                 let ti = self.comps[idx].st.time_index;
-                for p in 0..player_count as usize {
-                    self.comps[idx].st.group_player[p].message_field2 = ti;
+                for slot in self.comps[idx].st.group_player[..player_count].iter_mut() {
+                    slot.message_field2 = ti;
                 }
                 self.light_group_message(idx, codes::RESET, value);
             }
@@ -1293,16 +1293,12 @@ impl Sim {
             }
             codes::PLAYER_CHANGED | codes::RESET => {
                 if self.comps[idx].message_field != 0 {
-                    {
-                        let edge = self.comps[idx].edges[0];
-                        let EdgeKind::Flipper(fe) = &mut self.edges[edge].kind else {
-                            unreachable!()
-                        };
+                    let edge = self.comps[idx].edges[0];
+                    if let EdgeKind::Flipper(fe) = &mut self.edges[edge].kind {
                         fe.current_angle = 0.0;
                         flipper_set_control_points(fe, 0.0);
                     }
                     self.comps[idx].message_field = 0;
-                    let edge = self.comps[idx].edges[0];
                     self.flipper_set_motion(edge, codes::RESET);
                 }
             }

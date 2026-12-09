@@ -659,10 +659,9 @@ impl Sim {
         // exactly.
         let mut index = 0;
         if !self.timers.is_empty() {
-            loop {
-                let Some(front) = self.timers.active.first() else {
-                    break;
-                };
+            // First pass: fires up to two due timers (the reference's odd
+            // early-exit structure is kept verbatim).
+            while let Some(front) = self.timers.active.first() {
                 if self.time_ticks < front.target_time {
                     break;
                 }
@@ -676,17 +675,14 @@ impl Sim {
                     return;
                 }
             }
-            loop {
-                let Some(front) = self.timers.active.first() else {
-                    break;
-                };
-                if self.time_ticks >= front.target_time + 100 {
-                    let entry = self.timers.active.remove(0);
-                    self.fire_timer(entry.callback);
-                    index += 1;
-                } else {
+            // Second pass: entries overdue by >= 100 ms.
+            while let Some(front) = self.timers.active.first() {
+                if self.time_ticks < front.target_time + 100 {
                     break;
                 }
+                let entry = self.timers.active.remove(0);
+                self.fire_timer(entry.callback);
+                index += 1;
             }
         }
         let _ = index;
