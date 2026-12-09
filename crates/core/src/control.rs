@@ -127,6 +127,15 @@ pub fn rc_string(id: StrId) -> &'static str {
     }
 }
 
+/// `control::mission_select_scores` — payout per accepted mission
+/// (indexed by `lite56.MessageField - 2`).
+#[rustfmt::skip]
+const MISSION_SELECT_SCORES: [i32; 17] = [
+    10000, 10000, 10000, 10000,
+    20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000, 20000,
+    30000, 30000, 30000, 30000,
+];
+
 impl Sim {
     /// `TPinballComponent::get_scoring`.
     fn get_scoring(&self, comp: usize, index: usize) -> i32 {
@@ -1738,7 +1747,20 @@ impl Sim {
                         }
                         let lite56_mf = self.comps[lite56].message_field;
                         self.comps[lite198c].message_field = lite56_mf;
+                        let score_id = (lite56_mf - 2).max(0) as usize;
                         self.mission_control(codes::CONTROL_MISSION_COMPLETE, usize::MAX);
+                        // scoreId must be read before the MissionComplete
+                        // handler above zeroes lite56's field.
+                        let score = if self.full_tilt_mode {
+                            100000
+                        } else {
+                            MISSION_SELECT_SCORES[score_id.min(MISSION_SELECT_SCORES.len() - 1)]
+                        };
+                        let added = self.special_add_score(score);
+                        let text = format!("Mission Accepted\n{added}");
+                        self.miss_text_display(&text, 4.0);
+                        // midi::play_track(Track2): no audio output in the
+                        // headless runner, nothing observable.
                     }
                     return;
                 }
