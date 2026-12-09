@@ -282,22 +282,22 @@ const SCORE_COMPONENTS: &[ControlEntry] = &[
         scores: &[],
     },
     ControlEntry {
-        name: "a_rebo1",
+        name: "v_rebo1",
         func: ControlFn::FlipperRebounder1,
         scores: &[500],
     },
     ControlEntry {
-        name: "a_rebo2",
+        name: "v_rebo2",
         func: ControlFn::FlipperRebounder2,
         scores: &[500],
     },
     ControlEntry {
-        name: "a_rebo3",
+        name: "v_rebo3",
         func: ControlFn::Rebounder,
         scores: &[500],
     },
     ControlEntry {
-        name: "a_rebo4",
+        name: "v_rebo4",
         func: ControlFn::Rebounder,
         scores: &[500],
     },
@@ -965,12 +965,14 @@ pub struct RectF {
 }
 
 impl RectF {
-    /// `TCollisionComponent`'s constructor default.
+    /// `TCollisionComponent`'s constructor default: `{XMax, YMax, XMin,
+    /// YMin} = {-10000, -10000, 10000, 10000}` — an *inverted* empty box
+    /// that the `place_in_grid` merges grow into the real bounds.
     pub const WIDE: RectF = RectF {
-        x_max: 10000.0,
-        y_max: 10000.0,
-        x_min: -10000.0,
-        y_min: -10000.0,
+        x_max: -10000.0,
+        y_max: -10000.0,
+        x_min: 10000.0,
+        y_min: 10000.0,
     };
 
     pub fn merge(&mut self, other: RectF) {
@@ -1146,6 +1148,14 @@ pub struct Ball {
 // Timers (`timer.cpp`)
 // ---------------------------------------------------------------------------
 
+/// Which nudge release timer a callback belongs to (`nudge::un_nudge_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NudgeDirection {
+    Left,
+    Right,
+    Up,
+}
+
 /// Timer callback identity, port of the `(callback, caller)` pairs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimerCallback {
@@ -1184,6 +1194,8 @@ pub enum TimerCallback {
     DemoPlungerRelease(usize),
     LightRolloverFlagReset(usize),
     LightRolloverDelayExpired(usize),
+    /// `nudge::un_nudge_*` — direction encodes which release timer fired.
+    NudgeUnNudge(NudgeDirection),
     /// TTimer component (not constructed by this table, kept for parity).
     ControlTimer(usize),
 }
@@ -1475,6 +1487,10 @@ pub struct Sim {
     pub(crate) extraball_light_flag: i32,
     pub(crate) ball_locked_counter: i32,
     pub nudge_count: f32,
+    pub(crate) nudged_left: i32,
+    pub(crate) nudged_right: i32,
+    pub(crate) nudged_up: i32,
+    pub(crate) nudge_timer: i32,
     pub(crate) game_mode_in_game: bool,
     /// Set while `ball_to_ball_collision` selects another ball as the
     /// collision edge (the `TBall` TEdgeSegment).

@@ -708,28 +708,23 @@ impl Sim {
         ball_idx: usize,
         distance: f32,
     ) {
-        let (t_dir_x, t_dir_y, t_speed) = {
-            let b = &self.balls[target_ball];
-            (b.direction.x, b.direction.y, b.speed)
-        };
-        let (dir_x, dir_y, speed) = {
-            let b = &self.balls[ball_idx];
-            (b.direction.x, b.direction.y, b.speed)
-        };
-        {
-            let b = &mut self.balls[target_ball];
-            b.collision_disabled_flag = true;
-            b.position.x += b.direction.x * distance;
-            b.position.y += b.direction.y * distance;
-            b.direction.x *= b.speed;
-            b.direction.y *= b.speed;
-        }
+        // TBall::EdgeCollision(TBall* ball, ...): the RAY-CASTING ball
+        // (`ball`, here `ball_idx`) is disabled, advanced and rescaled;
+        // `this` (the target) only rescales its direction. `A + B*C`
+        // statements fuse in the reference build.
         {
             let b = &mut self.balls[ball_idx];
+            b.collision_disabled_flag = true;
+            b.position.x = b.direction.x.mul_add(distance, b.position.x);
+            b.position.y = b.direction.y.mul_add(distance, b.position.y);
             b.direction.x *= b.speed;
             b.direction.y *= b.speed;
         }
-        let _ = (t_dir_x, t_dir_y, t_speed, dir_x, dir_y, speed);
+        {
+            let b = &mut self.balls[target_ball];
+            b.direction.x *= b.speed;
+            b.direction.y *= b.speed;
+        }
         // AB = vector from target(this) to ball; collision direction.
         let (tp, bp) = {
             (
@@ -1648,8 +1643,8 @@ impl Sim {
                 b.collision_comp = Some(comp);
                 b.position.x = center.x;
                 b.position.y = center.y;
+                b.direction_z = 0.0;
                 b.collision_disabled_flag = true;
-                b.collision_mask = 1;
             }
             let t = self.timers.set(
                 capture_time,
@@ -1676,46 +1671,57 @@ impl Sim {
         distance: f32,
         edge: usize,
     ) {
-        // TSink walls: the installed wall + the pass-through behavior —
-        // port of TSink::Collision (see reference TSink.cpp).
-        let wall_value = self.edges[edge].wall_value;
-        let _ = wall_value;
-        if self.default_collision(comp, ball_idx, next_position, direction) {
-            let (soft, dir, angle, sm1, sm2, pos) = {
-                let st = &self.comps[comp].st;
-                (
-                    st.soft_hit_sound_id,
-                    st.sink_throw_direction,
-                    st.sink_throw_angle_mult,
-                    st.sink_throw_speed_mult1,
-                    st.sink_throw_speed_mult2,
-                    st.sink_ball_position,
-                )
-            };
-            self.not_again(ball_idx, edge);
-            let b = &mut self.balls[ball_idx];
-            b.ray_max_distance -= distance;
-            self.play_sound(soft);
-            self.throw_ball(ball_idx, dir, angle, sm1, sm2);
-            let b = &mut self.balls[ball_idx];
-            b.position.x = pos.x;
-            b.position.y = pos.y;
+        // TSink::Collision: tilt forwards to the drain; otherwise the ball
+        // is disabled with the sink sound. (Sinks install no edges in this
+        // table, so this path is currently unreachable — ported for
+        // parity.)
+        let _ = (next_position, direction, distance, edge);
+        if self.tilt_lock_flag != 0 {
+            let drain = self.drain;
+            let vec = Vec2::default();
+            self.drain_collision(drain, ball_idx, vec, vec, 0.0, usize::MAX);
+        } else {
+            self.disable_ball(ball_idx);
+            let s4 = self.comps[comp].st.sound_index4;
+            self.play_sound(s4);
             self.control_handler(codes::CONTROL_COLLISION, comp);
-            let _ = direction;
         }
     }
 
-    /// `TSink::TimerExpired`.
+    /// `TSink::TimerExpired`: re-arm at 0.5s while the sink area is
+    /// occupied, otherwise spawn a ball at the sink and throw it.
     pub(crate) fn sink_timer_expired(&mut self, comp: usize) {
-        // Port of the reference body: AddScore + optional throw.
-        let scores: &[i32] = self.comps[comp].control.map(|(_, s)| s).unwrap_or(&[]);
-        let mf = self.comps[comp].message_field;
-        let score = scores
-            .get(mf.saturating_sub(1) as usize)
-            .copied()
-            .unwrap_or(0);
-        if score > 0 {
-            self.add_score(score);
+        let (pos, margin) = {
+            let st = &self.comps[comp].st;
+            (st.sink_ball_position, self.collision_comp_offset * 2.0)
+        };
+        let occupied = self.balls.iter().any(|b| {
+            b.active_flag
+                && b.position.x >= pos.x - margin
+                && b.position.x <= pos.x + margin
+                && b.position.y >= pos.y - margin
+                && b.position.y <= pos.y + margin
+        });
+        if occupied {
+            self.timers
+                .set(0.5, TimerCallback::SinkTimer(comp), self.time_ticks);
+            return;
+        }
+        let ball_idx = self.add_ball(pos);
+        self.balls[ball_idx].collision_disabled_flag = true;
+        let (dir, angle, sm1, sm2, s3) = {
+            let st = &self.comps[comp].st;
+            (
+                st.sink_throw_direction,
+                st.sink_throw_angle_mult,
+                st.sink_throw_speed_mult1,
+                st.sink_throw_speed_mult2,
+                st.sound_index3,
+            )
+        };
+        self.throw_ball(ball_idx, dir, angle, sm1, sm2);
+        if s3 > 0 {
+            self.play_sound(s3);
         }
     }
 

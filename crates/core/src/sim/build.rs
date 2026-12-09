@@ -81,6 +81,10 @@ impl Sim {
             waiting_deployment_flag: 0,
             extraball_light_flag: 0,
             ball_locked_counter: 0,
+            nudged_left: 0,
+            nudged_right: 0,
+            nudged_up: 0,
+            nudge_timer: 0,
             nudge_count: 0.0,
             game_mode_in_game: false,
             ball_edge_target: None,
@@ -377,6 +381,102 @@ impl Sim {
         }
     }
 
+    /// `nudge::_nudge`: kick every free ball by (xDiff, yDiff)/2.
+    pub(crate) fn nudge_apply(&mut self, x_diff: f32, y_diff: f32) {
+        let accel = Vec2::new(x_diff * 0.5, y_diff * 0.5);
+        let n = self.balls.len();
+        for i in 0..n {
+            let (active, has_comp) = {
+                let b = &self.balls[i];
+                (b.active_flag, b.collision_comp.is_some())
+            };
+            if active && !has_comp {
+                let b = &mut self.balls[i];
+                b.direction.x *= b.speed;
+                b.direction.y *= b.speed;
+                b.direction.x += accel.x;
+                b.direction.y += accel.y;
+                b.speed = normalize_2d(&mut b.direction);
+            }
+        }
+    }
+
+    /// `nudge::nudge_left` (guarded by `pb::InputDown`'s tilt check).
+    pub fn nudge_left(&mut self) {
+        if self.tilt_lock_flag != 0 {
+            return;
+        }
+        self.nudge_apply(-2.0, 1.0);
+        if self.nudge_timer != 0 {
+            self.timers.kill_id(self.nudge_timer);
+        }
+        self.nudge_timer = self.timers.set(
+            0.4,
+            TimerCallback::NudgeUnNudge(NudgeDirection::Left),
+            self.time_ticks,
+        );
+        self.nudged_left = 1;
+    }
+
+    /// `nudge::nudge_right`.
+    pub fn nudge_right(&mut self) {
+        if self.tilt_lock_flag != 0 {
+            return;
+        }
+        self.nudge_apply(2.0, 1.0);
+        if self.nudge_timer != 0 {
+            self.timers.kill_id(self.nudge_timer);
+        }
+        self.nudge_timer = self.timers.set(
+            0.4,
+            TimerCallback::NudgeUnNudge(NudgeDirection::Right),
+            self.time_ticks,
+        );
+        self.nudged_right = 1;
+    }
+
+    /// `nudge::nudge_up`.
+    pub fn nudge_up(&mut self) {
+        if self.tilt_lock_flag != 0 {
+            return;
+        }
+        self.nudge_apply(0.0, 1.0);
+        if self.nudge_timer != 0 {
+            self.timers.kill_id(self.nudge_timer);
+        }
+        self.nudge_timer = self.timers.set(
+            0.4,
+            TimerCallback::NudgeUnNudge(NudgeDirection::Up),
+            self.time_ticks,
+        );
+        self.nudged_up = 1;
+    }
+
+    /// `nudge::un_nudge_right` (via `pb::InputUp`): apply the release
+    /// impulse when still active, clear the flag. The 0.4s timer is left
+    /// running — its callback no-ops on a cleared flag, as in the
+    /// reference.
+    pub fn un_nudge_right(&mut self) {
+        if self.nudged_right != 0 {
+            self.nudge_apply(-2.0, -1.0);
+        }
+        self.nudged_right = 0;
+    }
+
+    pub fn un_nudge_left(&mut self) {
+        if self.nudged_left != 0 {
+            self.nudge_apply(2.0, -1.0);
+        }
+        self.nudged_left = 0;
+    }
+
+    pub fn un_nudge_up(&mut self) {
+        if self.nudged_up != 0 {
+            self.nudge_apply(0.0, -1.0);
+        }
+        self.nudged_up = 0;
+    }
+
     /// `pb::tilt_no_more`.
     pub fn tilt_no_more(&mut self) {
         if self.tilt_lock_flag != 0 {
@@ -489,14 +589,14 @@ impl Sim {
         let rnd = self.rng.rand_float_f32();
         let angle = (1.0 - (rnd + rnd)) * angle_mult;
         let mut dir = direction;
-        // maths::RotateVector: the reference's original (buggy) evaluation
-        // order — direction is rotated into a figure-eight; angle is always
-        // 0 in practice, but replicate the arithmetic anyway.
+        // maths::RotateVector's original (buggy) "figure eight": X is
+        // assigned first and Y is computed from the NEW x. Reachable at
+        // nonzero angles (UnstuckBall throws at 90°), so replicate the
+        // exact assignment order.
         let s = angle.sin();
         let c = angle.cos();
-        let new_y = s * dir.x + c * dir.y;
         dir.x = c * dir.x - s * dir.y;
-        dir.y = new_y;
+        dir.y = s * dir.x + c * dir.y;
 
         let rnd = self.rng.rand_float_f32();
         let speed = (1.0 - (rnd + rnd)) * (speed_mult1 * speed_mult2) + speed_mult1;
@@ -840,6 +940,30 @@ impl Sim {
             TimerCallback::ControlTimer(idx) => {
                 self.comps[idx].st.wall_timer = 0;
                 self.control_handler(codes::CONTROL_TIMER_EXPIRED, idx);
+            }
+            TimerCallback::NudgeUnNudge(dir) => {
+                // nudge::un_nudge_*: apply the release impulse when the
+                // nudge is still active, then clear the flag.
+                match dir {
+                    NudgeDirection::Right => {
+                        if self.nudged_right != 0 {
+                            self.nudge_apply(-2.0, -1.0);
+                        }
+                        self.nudged_right = 0;
+                    }
+                    NudgeDirection::Left => {
+                        if self.nudged_left != 0 {
+                            self.nudge_apply(2.0, -1.0);
+                        }
+                        self.nudged_left = 0;
+                    }
+                    NudgeDirection::Up => {
+                        if self.nudged_up != 0 {
+                            self.nudge_apply(0.0, -1.0);
+                        }
+                        self.nudged_up = 0;
+                    }
+                }
             }
         }
     }
@@ -1839,9 +1963,15 @@ impl<'a, 's> Ctor<'a, 's> {
             st.ball_feed_timer = 0;
             st.pullback_timer = 0;
             // SoundIndexP1/P2 come from the visual query above.
-            // 3DPB: MaxPullback = 100, PullbackIncrement floored.
-            st.max_pullback = 100.0;
-            st.pullback_increment = (st.max_pullback / (sprite_count as f32 * 8.0)).floor();
+            // FT: MaxPullback = 50 with an unfloored increment; 3DPB:
+            // MaxPullback = 100 with a floored increment (TPlunger.cpp:31-40).
+            if self.full_tilt {
+                st.max_pullback = 50.0;
+                st.pullback_increment = st.max_pullback / (sprite_count as f32 * 8.0);
+            } else {
+                st.max_pullback = 100.0;
+                st.pullback_increment = (st.max_pullback / (sprite_count as f32 * 8.0)).floor();
+            }
             st.elasticity = 0.5;
             st.smoothness = 0.5;
             st.pullback_delay = 0.025;

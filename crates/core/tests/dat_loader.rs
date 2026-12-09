@@ -61,37 +61,6 @@ fn short_array_entry(values: &[i16]) -> Vec<u8> {
     e
 }
 
-fn float_array_entry(values: &[f32]) -> Vec<u8> {
-    let mut e = vec![11u8]; // FieldTypes::FloatArray
-    e.extend_from_slice(&((values.len() as u32) * 4).to_le_bytes());
-    for v in values {
-        e.extend_from_slice(&v.to_le_bytes());
-    }
-    e
-}
-
-fn bitmap8_entry(
-    resolution: u8,
-    width: i16,
-    height: i16,
-    x: i16,
-    y: i16,
-    flags: u8,
-    payload: &[u8],
-) -> Vec<u8> {
-    let mut e = vec![1u8]; // FieldTypes::Bitmap8bit
-    e.extend_from_slice(&((payload.len() as u32) + 14).to_le_bytes());
-    e.push(resolution);
-    e.extend_from_slice(&width.to_le_bytes());
-    e.extend_from_slice(&height.to_le_bytes());
-    e.extend_from_slice(&x.to_le_bytes());
-    e.extend_from_slice(&y.to_le_bytes());
-    e.extend_from_slice(&(payload.len() as i32).to_le_bytes());
-    e.push(flags);
-    e.extend_from_slice(payload);
-    e
-}
-
 fn zmap16_entry(width: i16, height: i16, stride: i16, data: &[u16], full_tilt: bool) -> Vec<u8> {
     let mut e = vec![12u8]; // FieldTypes::Bitmap16bit
     let byte_len = (stride as i32 * height as i32 * 2) as u32;

@@ -1153,7 +1153,7 @@ impl Sim {
                 self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, 30.0);
             }
             codes::CONTROL_NOTIFY_TIMER_EXPIRED => {
-                self.light_group_message(comp, codes::TLIGHT_GROUP_OFFSET_ANIMATION_FORWARD, 0.0);
+                self.light_group_message(comp, codes::TLIGHT_GROUP_OFFSET_ANIMATION_BACKWARD, 0.0);
                 if self.light_group_on_count(comp) != 0 {
                     self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, 30.0);
                 }
@@ -1210,16 +1210,30 @@ impl Sim {
             codes::TLIGHT_GROUP_NULL => {
                 self.comp_message(comp, codes::TLIGHT_TURN_OFF, 0.0);
             }
-            codes::CONTROL_DISABLE_MULTIPLIER => {
-                for light in self.comps[comp].st.light_list.clone() {
-                    self.comp_message(light, codes::TLIGHT_TURN_OFF, 0.0);
+            codes::TLIGHT_GROUP_RESET_AND_TURN_ON => {
+                self.light_group_message(comp, codes::TLIGHT_GROUP_RESET_AND_TURN_ON, 2.0);
+                self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, 30.0);
+            }
+            codes::CONTROL_NOTIFY_TIMER_EXPIRED => {
+                if self.score_multiplier != 0 {
+                    self.score_multiplier -= 1;
                 }
-                self.score_multiplier = 0;
+                self.light_group_message(comp, codes::TLIGHT_GROUP_OFFSET_ANIMATION_BACKWARD, 0.0);
+                if self.light_group_on_count(comp) != 0 {
+                    self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, 30.0);
+                }
             }
             codes::CONTROL_ENABLE_MULTIPLIER => {
-                for light in self.comps[comp].st.light_list.clone() {
-                    self.comp_message(light, codes::TLIGHT_RESET_AND_TURN_ON, 0.0);
-                }
+                self.score_multiplier = 4;
+                self.comp_message(comp, codes::TLIGHT_RESET_AND_TURN_ON, 0.0);
+                self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, 30.0);
+                let text = rc_string(StrId::String160);
+                self.info_text_display(text, 2.0);
+            }
+            codes::CONTROL_DISABLE_MULTIPLIER => {
+                self.score_multiplier = 0;
+                self.comp_message(comp, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
+                self.light_group_message(comp, codes::TLIGHT_GROUP_RESTART_NOTIFY_TIMER, -1.0);
             }
             _ => {}
         }

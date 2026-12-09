@@ -149,7 +149,7 @@ pub fn run_scenario(scenario_path: &Path, game_files_dir: &str) -> Result<String
     let mut input_index = 0usize;
     for tick in 1..=ticks {
         while input_index < inputs.len() && inputs[input_index].tick == tick {
-            apply_event(&mut sim, &inputs[input_index].event);
+            apply_event(&mut sim, &inputs[input_index].event)?;
             input_index += 1;
         }
         sim.frame(dt_ms);
@@ -168,7 +168,7 @@ pub use run_scenario as run;
 // Input events, WAV durations and the tick dump (trace_hook::DumpTick port)
 // ---------------------------------------------------------------------------
 
-pub fn apply_event(sim: &mut sim::Sim, event: &str) {
+pub fn apply_event(sim: &mut sim::Sim, event: &str) -> Result<(), RunnerError> {
     use space_cadet_core::sim::codes;
     match event {
         "plunger_fire" => {
@@ -184,8 +184,18 @@ pub fn apply_event(sim: &mut sim::Sim, event: &str) {
             sim.table_message(codes::RIGHT_FLIPPER_INPUT_PRESSED, sim_time(sim))
         }
         "right_flipper_up" => sim.table_message(codes::RIGHT_FLIPPER_INPUT_RELEASED, sim_time(sim)),
-        other => panic!("unknown input event: {other}"),
+        // Nudge keys (options.cpp ControlOption defaults) map to the
+        // mirrored GameBindings: the left key (SDLK_X -> LeftTableBump)
+        // fires nudge::nudge_right, per pb::InputDown/InputUp.
+        "nudge_left_down" => sim.nudge_right(),
+        "nudge_left_up" => sim.un_nudge_right(),
+        "nudge_right_down" => sim.nudge_left(),
+        "nudge_right_up" => sim.un_nudge_left(),
+        "nudge_up_down" => sim.nudge_up(),
+        "nudge_up_up" => sim.un_nudge_up(),
+        other => return Err(RunnerError(format!("unknown input event: {other}"))),
     }
+    Ok(())
 }
 
 fn sim_time(sim: &sim::Sim) -> f32 {

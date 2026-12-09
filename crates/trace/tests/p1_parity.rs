@@ -16,8 +16,15 @@ const GAME_FILES_ENV: &str = "SCP_GAME_FILES";
 const GAME_FILES_DEFAULT: &str = "game_files/game_resources";
 
 /// The scenarios verified by the P1 gate (PLAN.md): the no-input drain
-/// scenario through the full 3000 ticks, plus the two plunger-only traces.
-const GATED_SCENARIOS: &[&str] = &["drain-no-input", "plunge-nokick", "plunge-min"];
+/// scenario through the full 3000 ticks, the two plunger-only traces, the
+/// early flipper tap, and the nudge scenario.
+const GATED_SCENARIOS: &[&str] = &[
+    "drain-no-input",
+    "plunge-nokick",
+    "plunge-min",
+    "flip-early-left",
+    "nudge-left",
+];
 
 fn game_files_dir() -> Option<PathBuf> {
     let dir = std::env::var(GAME_FILES_ENV).unwrap_or_else(|_| GAME_FILES_DEFAULT.to_owned());
