@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 use serde_json::{Map, Value};
 
-use crate::schema::{FORMAT_VERSION, HEADER_TYPE, TICK_TYPE};
+use crate::schema::{TraceHeader, FORMAT_VERSION, HEADER_TYPE, TICK_TYPE};
 
 /// Writes a trace as JSON Lines: one header line, then one compact JSON
 /// object per tick.
@@ -27,17 +27,38 @@ impl<W: Write> TraceWriter<W> {
         }
     }
 
-    /// Write the mandatory first line.
-    pub fn write_header(&mut self, scenario: &str, dt_ms: f64) -> io::Result<()> {
-        let dt_ms = serde_json::Number::from_f64(dt_ms).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "dt_ms must be a finite number")
+    /// Write the mandatory first line from a typed [`TraceHeader`].
+    /// `TraceHeader::new` fills the envelope fields (`t`, `v`); optional
+    /// fields (`scenario_hash`, `dat`, `components`) are emitted only when
+    /// set, so both minimal and full reference-shaped headers serialize
+    /// without filler.
+    pub fn write_header(&mut self, header: &TraceHeader) -> io::Result<()> {
+        if header.t != HEADER_TYPE || header.v != FORMAT_VERSION {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "header must carry \"t\":\"{HEADER_TYPE}\" and \"v\":{FORMAT_VERSION} \
+                     (use TraceHeader::new)"
+                ),
+            ));
+        }
+        if !header.dt_ms.is_finite() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "dt_ms must be a finite number",
+            ));
+        }
+        // Serialized through a JSON object so key order is alphabetical,
+        // like every other line this writer produces.
+        let value = serde_json::to_value(header)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("header: {e}")))?;
+        let obj = value.as_object().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "header did not serialize to an object",
+            )
         })?;
-        let mut header = Map::new();
-        header.insert("t".to_owned(), Value::String(HEADER_TYPE.to_owned()));
-        header.insert("v".to_owned(), Value::from(FORMAT_VERSION));
-        header.insert("scenario".to_owned(), Value::String(scenario.to_owned()));
-        header.insert("dt_ms".to_owned(), Value::Number(dt_ms));
-        self.write_line(&Value::Object(header))?;
+        self.write_line(&Value::Object(obj.clone()))?;
         self.header_written = true;
         Ok(())
     }
@@ -92,6 +113,7 @@ impl<W: Write> TraceWriter<W> {
 mod tests {
     use super::*;
     use crate::reader::read_trace_lines;
+    use crate::schema::TraceComponent;
     use std::path::PathBuf;
 
     #[test]
@@ -104,7 +126,9 @@ mod tests {
         ));
         let write_trace = |path: &PathBuf| {
             let mut writer = TraceWriter::new(std::fs::File::create(path).unwrap());
-            writer.write_header("round-trip", 16.666).unwrap();
+            writer
+                .write_header(&TraceHeader::new("round-trip", 16.666))
+                .unwrap();
             let mut fields = Map::new();
             fields.insert(
                 "ball".to_owned(),
@@ -118,6 +142,10 @@ mod tests {
 
         let lines = read_trace_lines(&path).expect("trace must validate");
         assert_eq!(lines.len(), 3);
+        // Optional envelope fields stay out of a minimal header.
+        assert!(lines[0].value.get("scenario_hash").is_none());
+        assert!(lines[0].value.get("dat").is_none());
+        assert!(lines[0].value.get("components").is_none());
         assert_eq!(lines[1].value["n"], 0);
         assert_eq!(lines[2].value["n"], 1);
         assert_eq!(lines[2].value["ball"]["x"], 1.5);
@@ -131,5 +159,31 @@ mod tests {
         );
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(&rewritten).unwrap();
+    }
+
+    #[test]
+    fn full_header_emits_the_documented_envelope() {
+        let temp = std::env::temp_dir();
+        let path = temp.join(format!("sc-trace-writer-full-{}.jsonl", std::process::id()));
+        let mut header = TraceHeader::new("full", 16.666);
+        header.scenario_hash = Some("0123456789abcdef".to_owned());
+        header.dat = Some("PINBALL.DAT".to_owned());
+        header.components = vec![TraceComponent {
+            kind: "TBall".to_owned(),
+            group: 108,
+            name: String::new(),
+        }];
+        let mut writer = TraceWriter::new(std::fs::File::create(&path).unwrap());
+        writer.write_header(&header).unwrap();
+        writer.flush().unwrap();
+
+        let lines = read_trace_lines(&path).expect("trace must validate");
+        let h = &lines[0].value;
+        assert_eq!(h["scenario_hash"], "0123456789abcdef");
+        assert_eq!(h["dat"], "PINBALL.DAT");
+        assert_eq!(h["components"][0]["type"], "TBall");
+        assert_eq!(h["components"][0]["group"], 108);
+        assert_eq!(h["components"][0]["name"], "");
+        std::fs::remove_file(&path).unwrap();
     }
 }

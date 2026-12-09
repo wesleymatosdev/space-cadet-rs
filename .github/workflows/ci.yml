@@ -34,8 +34,11 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-      - name: Build core for wasm32-unknown-unknown
-        run: cargo build --locked --target wasm32-unknown-unknown -p space-cadet-core
+      # All crates except the macOS shell must keep compiling for wasm32 so a
+      # wasm-only regression cannot slip through until P4. apps/macos is
+      # checked for the native target below (no GUI on Linux runners).
+      - name: Build core, web, gfx, audio for wasm32-unknown-unknown
+        run: cargo build --locked --target wasm32-unknown-unknown -p space-cadet-core -p space-cadet-web -p space-cadet-gfx -p space-cadet-audio
 
       # apps/macos is compile-proof only in CI (no GUI on Linux runners).
       # winit 0.30 and softbuffer 0.4 load their X11/Wayland libraries via
