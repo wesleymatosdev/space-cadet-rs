@@ -36,11 +36,16 @@ LOADER_CALL_PATCHED = """\
 \tSound::PlaySound(sound_list[soundIndex].WavePtr, pb::time_ticks, soundSource, info);"""
 
 CMAKE_ANCHOR = "add_executable(SpaceCadetPinball ${SOURCE_FILES})"
-CMAKE_PATCHED = CMAKE_ANCHOR + """
+CMAKE_PATCHED = """\
+add_executable(SpaceCadetPinball ${SOURCE_FILES} SpaceCadetPinball/trace_hook.cpp)
 
 # BEGIN test-only tooling (tools/reference/patches, applied by build.sh).
 # The scenario runner and table-dump tool share all game sources but replace
-# the game's main(). Nothing here changes the game target's behavior.
+# the game's main(). The game target also links trace_hook.cpp so the patched
+# loader.cpp (which calls trace_hook::OnSound) still builds; the hook is inert
+# there — every entry point no-ops unless trace_hook::Init opens the output
+# file, and the game's main() never calls it. Nothing here changes the game
+# target's behavior.
 list(REMOVE_ITEM SOURCE_FILES SpaceCadetPinball/SpaceCadetPinball.cpp)
 add_executable(sc-runner ${SOURCE_FILES} SpaceCadetPinball/scenario_runner.cpp SpaceCadetPinball/trace_hook.cpp)
 add_executable(sc-table-dump ${SOURCE_FILES} SpaceCadetPinball/table_dump.cpp SpaceCadetPinball/trace_hook.cpp)
@@ -48,8 +53,9 @@ target_link_libraries(sc-runner ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
 target_link_libraries(sc-table-dump ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
 if(APPLE)
 	# The reference targets both arm64 and x86_64 on Apple; the locally installed
-	# SDL libraries are arm64-only, so build the test tools for arm64 only.
-	set_target_properties(sc-runner sc-table-dump PROPERTIES OSX_ARCHITECTURES arm64)
+	# SDL libraries are arm64-only, so every target builds for arm64 only (the
+	# x86_64 slice cannot link — undefined SDL symbols).
+	set_target_properties(SpaceCadetPinball sc-runner sc-table-dump PROPERTIES OSX_ARCHITECTURES arm64)
 endif()
 # END test-only tooling"""
 

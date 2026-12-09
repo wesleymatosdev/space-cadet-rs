@@ -4,6 +4,6 @@
 	"ticks": 3000,
 	"inputs": [
 		{"tick": 500, "event": "plunger_down"},
-		{"tick": 502, "event": "plunger_up"}
+		{"tick": 526, "event": "plunger_up"}
 	]
 }
