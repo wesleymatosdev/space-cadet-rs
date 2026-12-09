@@ -12,7 +12,7 @@ nothing in the output depends on hash-map iteration order.
 ## Header (line 1)
 
 ```json
-{"t":"header","v":1,"scenario":"<name>","scenario_hash":"<16 hex digits>","dt_ms":<float>,"dat":"<DAT file name>","components":[{"type":"<class>","group":<int>,"name":"<string>"}...]}
+{"t":"header","v":1,"scenario":"<name>","scenario_hash":"<16 hex digits>","rng_seed":<int>,"dt_ms":<float>,"dat":"<DAT file name>","components":[{"type":"<class>","group":<int>,"name":"<string>"}...]}
 ```
 
 - `t` — literal `"header"`.
@@ -21,6 +21,9 @@ nothing in the output depends on hash-map iteration order.
 - `scenario_hash` — FNV-1a 64 of the exact scenario file bytes (16 hex
   digits). Compare against the hash of `tests/scenarios/<name>.json` to
   verify a golden trace was recorded from the current scenario content.
+- `rng_seed` — the seed passed to `test_rand::Seed` before game setup (see
+  the determinism notes below); `1` when the scenario has no `rng_seed`
+  field.
 - `dt_ms` — the fixed step passed to `pb::frame` each tick, in milliseconds.
 - `dat` — the game data file the reference selected (`PINBALL.DAT` here).
 - `components` — the component registry, in `MainTable->ComponentList` order
@@ -93,13 +96,35 @@ nothing in the output depends on hash-map iteration order.
 
 ## Determinism notes (important for the port)
 
-- **The reference uses the host libc `rand()` unseeded** (`RandFloat()` in
-  `pch.h`, default seed). It is *not* cosmetic only: `TBall::throw_ball`
-  (kickouts, sinks, plunger launch kick), `TPlunger::Collision` and the
-  per-step table gravity field noise (`TTableLayer::FieldEffect`) all consume
-  it. The Rust port must replicate the host libc `rand()` sequence (macOS
-  libc: a truncated LCG) to reproduce these traces. Traces recorded here are
-  from macOS arm64 libc.
+- **Gameplay randomness comes from the test RNG, not the host libc.** The
+  stock reference consumes unseeded host libc `rand()` in gameplay paths
+  (`RandFloat()` in `pch.h` and four raw `rand()` sites in `TLightGroup.cpp`);
+  that sequence differs per platform, so the test instrumentation (applied by
+  `tools/reference/build.sh` via `patches/apply.py`) replaces every call with
+  a fixed-seed, machine-independent generator defined in
+  `patches/test_rand.h`:
+  - **Algorithm** (classic ANSI C suggested standard, K&R-style LCG):
+    - state: unsigned 32-bit
+    - step: `state = state * 1103515245 + 12345` (mod 2^32)
+    - output: `Rand() = (state >> 16) & 0x7fff` — range `[0, 32767]`
+  - **Seed**: `1` by default; a scenario may pin a different sequence with an
+    optional top-level integer field `"rng_seed"` (accepted range
+    `[0, 2^32)`). The runner seeds before any game setup and records the
+    effective seed in the trace header (`rng_seed`).
+  - **Call-site replacement policy** (consumers keep their original call
+    shapes; `rand()%N` and `rand()/RAND_MAX` patterns are preserved):
+    - `pch.h` `RandFloat()` body → `test_rand::Rand() /
+      static_cast<double>(test_rand::kRandMax)` — covers every `RandFloat()`
+      consumer: `TBall::throw_ball` (kickouts, sinks, plunger launch kick),
+      `TPlunger::Collision`, `TTableLayer::FieldEffect` (per-step gravity
+      noise), `TLightGroup` animations, `TDemo` flip scheduling and the
+      `pb.cpp` cheat path.
+    - `TLightGroup.cpp` raw `rand()` sites (lines 164, 181, 198, 224 at the
+      pinned commit) → `test_rand::Rand()`, e.g. `rand() % 100` becomes
+      `test_rand::Rand() % 100`.
+  - **The Rust port must replicate this exact LCG** (same constants, mask,
+    shift, and default seed) to reproduce these traces. The sequence no
+    longer depends on the host libc at all.
 - The fractional `dt_ms` accumulation into integer `pb::time_ticks`
   (`dtMilliSec += time_ticks_remainder; time_ticks += floor(dtMilliSec);
   remainder = dtMilliSec - floor(...)`) must be replicated exactly, since all

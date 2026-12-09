@@ -14,8 +14,10 @@ public:
 	// (needs pb::MainTable) and before the first DumpTick.
 	// scenarioHash: FNV-1a 64 of the scenario file bytes, so an edited
 	// scenario can't silently orphan a golden trace recorded from it.
+	// rngSeed: the seed the runner passed to test_rand::Seed before game
+	// setup (default 1); recorded in the header as "rng_seed".
 	static void Init(const std::string& outPath, const std::string& scenarioName,
-	                 unsigned long long scenarioHash, float dtMs);
+	                 unsigned long long scenarioHash, float dtMs, unsigned rngSeed);
 
 	// Records a game sound for the current tick. Called from loader::play_sound
 	// via the patch installed by apply.py.

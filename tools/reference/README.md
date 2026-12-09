@@ -6,9 +6,17 @@ for test-only tracing, plus tools to dump and replay against it.
 
 The reference sources themselves are **never modified by hand**. All
 instrumentation lives in `patches/` and is applied to the checkout by
-`build.sh` (via `patches/apply.py`). The only gameplay-adjacent change is a
-single observation-only call in `loader::play_sound` that records sound ids
-for the trace; it does not alter simulation behavior.
+`build.sh` (via `patches/apply.py`). Two gameplay-adjacent changes exist:
+
+- a single observation-only call in `loader::play_sound` that records sound
+  ids for the trace; it does not alter simulation behavior;
+- the **test RNG**: every gameplay `rand()` consumer is rewired to a
+  fixed-seed, machine-independent generator (`patches/test_rand.h`), so
+  traces are reproducible on any machine instead of depending on the host
+  libc's `rand()` sequence. See `TRACE_SCHEMA.md` for the exact algorithm
+  and the call-site list. Each patch step is marker-guarded: re-running
+  `apply.py` skips already-applied edits, and a tree patched by an older
+  `apply.py` version is rejected loudly instead of being patched twice.
 
 ## Layout
 
@@ -19,8 +27,8 @@ for the trace; it does not alter simulation behavior.
   and no audio output. Game data is taken from `SCP_GAME_FILES`
   (default: `<repo>/game_files/game_resources`).
 - `patches/` — test-only sources copied into the reference tree
-  (`trace_hook.h/cpp`, `scenario_runner.cpp`, `table_dump.cpp`) plus the
-  anchored edits (`apply.py`).
+  (`trace_hook.h/cpp`, `scenario_runner.cpp`, `table_dump.cpp`,
+  `test_rand.h`) plus the anchored edits (`apply.py`).
 - `bin/` — `sc-runner`, `sc-table-dump`.
 - `TRACE_SCHEMA.md` — the trace format contract.
 - `reference/`, `build/` — working directories (git-ignored).
@@ -77,6 +85,12 @@ Scenario JSON:
 }
 ```
 
+Optional top-level field: `"rng_seed"` — integer in `[0, 2^32)` pinning the
+test-RNG sequence for this scenario (default seed `1` when absent; the
+effective seed is recorded in the trace header). Intended for fuzz scenarios
+that need reproducible divergent sequences; the golden scenarios all use the
+default.
+
 Events (mapped to the default keyboard bindings from `options.cpp`, sent
 through `pb::InputDown` / `pb::InputUp`):
 
@@ -98,9 +112,9 @@ only moves forward and an unsorted array would silently strand later
 events. The trace header records a FNV-1a hash of the scenario file
 (`scenario_hash`) so an edited-but-unrenamed scenario can't silently
 orphan a golden trace recorded from different content. See
-`TRACE_SCHEMA.md` for the output format and the determinism caveats
-(libc `rand()` in gameplay, `time_ticks` accumulation, plunger release
-window).
+`TRACE_SCHEMA.md` for the output format and the determinism notes (the
+fixed-seed test RNG that replaces host libc `rand()` in gameplay,
+`time_ticks` accumulation, plunger release window).
 
 ### Plunger release timing (why scripted plunges need phase-aligned ticks)
 
