@@ -30,5 +30,7 @@ pub mod embedded_font;
 pub mod high_scores;
 pub mod loader;
 pub mod maths;
+pub mod rand;
 pub mod scoring;
+pub mod sim;
 pub mod table;

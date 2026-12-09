@@ -15,10 +15,12 @@
 
 pub mod compare;
 pub mod reader;
+pub mod runner;
 pub mod schema;
 pub mod writer;
 
-pub use compare::{CompareOptions, CompareOutcome, Finding, WhichFile, DEFAULT_EPS};
+pub use compare::{compare_lines, CompareOptions, CompareOutcome, Finding, WhichFile, DEFAULT_EPS};
 pub use reader::{read_trace_lines, TraceError, TraceLine};
+pub use runner::run_scenario;
 pub use schema::{TickRecord, TraceComponent, TraceHeader, FORMAT_VERSION, HEADER_TYPE, TICK_TYPE};
 pub use writer::TraceWriter;
