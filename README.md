@@ -11,8 +11,7 @@ Rust port of **3D Pinball for Windows – Space Cadet** (Cinematronics / Maxis, 
 |---|---|---|
 | P0 | Baseline harness + workspace | **done** — headless reference build + trace hook + scenario runner + table dump; 10 golden traces (`tests/golden/`), re-record byte-identical; `sc-trace compare` with self-tests; CI green; workspace builds native + wasm32 |
 | P1 | Core physics | **done** — DAT loader (dump byte-identical to reference), full sim core (ball, edges, field, timers, control subset, exact LCG); 5 scenarios match within eps through full traces (4 bit-identical); dump parity + 32 tests + wasm32 green |
-| P2 | Components & input | — |
-| P2 | Components & input | — |
+| P2 | Components & input | **done** — control/light layer, nudge plumbing, flipper-construction FMA parity, ramp bounds, textbox timers; all 11 scenarios tick-identical at eps 1e-4 with identical score sequences (4 f32-bit-identical end-to-end); independent review: no blockers |
 | P3 | Rules / missions | — |
 | P4 | Graphics, audio, Mac app, web | — |
 | P5 | Release & deploy | — |
