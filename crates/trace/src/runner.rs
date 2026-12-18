@@ -372,7 +372,13 @@ impl ComponentSnapshot {
                 } else {
                     false
                 },
-                mf2: if c.kind == space_cadet_core::components::ComponentKind::LightGroup {
+                // TLightBargraph derives from TLightGroup, so the hook's
+                // dynamic_cast<TLightGroup*> matches bargraphs too.
+                mf2: if matches!(
+                    c.kind,
+                    space_cadet_core::components::ComponentKind::LightGroup
+                        | space_cadet_core::components::ComponentKind::LightBargraph
+                ) {
                     c.st.message_field2
                 } else {
                     0

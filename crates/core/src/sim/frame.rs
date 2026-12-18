@@ -3,6 +3,7 @@
 //! collision search, edge responses and the per-component `Message`
 //! dispatch.
 
+use crate::control::{rc_string, StrId};
 use crate::maths::{dot_product, normalize_2d, Vec2};
 use crate::sim::*;
 
@@ -31,15 +32,26 @@ impl Sim {
         self.time_ticks_remainder = dt_ms - dt_whole as f32;
         self.time_ticks += dt_whole;
 
-        // Nudge decay (no nudges occur in P1 scenarios, but the decay
-        // keeps nudge_count in sync).
-        if self.nudge_count > 0.0 {
+        // Nudge accumulation (pb.cpp:311-318): while a nudge flag is set
+        // (until the key-up release or the 0.4 s un-nudge timer clears it)
+        // the count grows by `dtSec * 4` per frame; otherwise it decays by
+        // dtSec.
+        if self.nudged_left != 0 || self.nudged_right != 0 || self.nudged_up != 0 {
+            self.nudge_count = dt_sec.mul_add(4.0, self.nudge_count);
+        } else {
             let dec = self.nudge_count - dt_sec;
             self.nudge_count = if dec <= 0.0 { 0.0 } else { dec };
         }
         self.timers_check();
-        if self.tilt_lock_flag == 0 && self.nudge_count > 1.0 {
-            self.tilt(self.time_now);
+        // pb.cpp:322-331: "Careful..." warning at 0.5, nudge tilt at 1.0.
+        if self.tilt_lock_flag == 0 {
+            if self.nudge_count > 0.5 {
+                let text = rc_string(StrId::String126);
+                self.info_text_display(text, 2.0);
+            }
+            if self.nudge_count > 1.0 {
+                self.tilt(self.time_now);
+            }
         }
     }
 
