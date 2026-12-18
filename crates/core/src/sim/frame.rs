@@ -231,11 +231,14 @@ impl Sim {
         }
 
         // Flipper UpdateSprite(): render-only. Ball Repaint(): the traced
-        // Z position when the ball rides a ramp.
+        // Z position when the ball rides a ramp. The reference build fuses
+        // the first multiply of the single statement (`-ffp-contract=on`).
         for ball in &mut self.balls {
             if ball.active_flag && ball.collision_flag != 0 {
-                ball.position.z = ball.collision_offset.x * ball.position.x
-                    + ball.collision_offset.y * ball.position.y
+                ball.position.z = ball
+                    .collision_offset
+                    .x
+                    .mul_add(ball.position.x, ball.collision_offset.y * ball.position.y)
                     + ball.radius
                     + ball.collision_offset.z;
             }
@@ -1155,8 +1158,12 @@ impl Sim {
             b.collision_flag = 1;
             b.collision_offset = offset;
             b.ramp_field_force = force;
-            b.position.z = b.position.x * b.collision_offset.x
-                + b.position.y * b.collision_offset.y
+            // `X * CX + Y * CY + Radius + CZ` fuses its first multiply in the
+            // reference build (single-statement contract).
+            b.position.z = b
+                .position
+                .x
+                .mul_add(b.collision_offset.x, b.position.y * b.collision_offset.y)
                 + b.radius
                 + b.collision_offset.z;
             b.collision_mask = group as i32;

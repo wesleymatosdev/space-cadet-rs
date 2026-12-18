@@ -15,10 +15,10 @@ const SCENARIO_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/sce
 const GAME_FILES_ENV: &str = "SCP_GAME_FILES";
 const GAME_FILES_DEFAULT: &str = "game_files/game_resources";
 
-/// Scenarios verified tick-by-tick against the golden traces: the P1 set
-/// (drain, plungers, early flipper tap, nudge) plus the P2 flip scenarios
-/// that currently pass. `both-flippers` and `plunge-full` remain
-/// 1-4-ulp divergent in the moving-flipper path (see the P2 report).
+/// Scenarios verified tick-by-tick against the golden traces: the full
+/// P1+P2 set — drain, plungers, nudge, and all six flip scenarios
+/// (both flippers' full extend/retract cycles and the full-power plunge
+/// with its ramp ride, wall graze, ramp hole and drain sequence).
 const GATED_SCENARIOS: &[&str] = &[
     "drain-no-input",
     "plunge-nokick",
@@ -29,6 +29,8 @@ const GATED_SCENARIOS: &[&str] = &[
     "flipper-flutter",
     "plunge-then-flip",
     "plunge-mid",
+    "both-flippers",
+    "plunge-full",
 ];
 
 fn game_files_dir() -> Option<PathBuf> {
