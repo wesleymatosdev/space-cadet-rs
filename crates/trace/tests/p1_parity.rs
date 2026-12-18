@@ -15,15 +15,22 @@ const SCENARIO_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/sce
 const GAME_FILES_ENV: &str = "SCP_GAME_FILES";
 const GAME_FILES_DEFAULT: &str = "game_files/game_resources";
 
-/// The scenarios verified by the P1 gate (PLAN.md): the no-input drain
-/// scenario through the full 3000 ticks, the two plunger-only traces, the
-/// early flipper tap, and the nudge scenario.
+/// Scenarios verified tick-by-tick against the golden traces: the full
+/// P1+P2 set — drain, plungers, nudge, and all six flip scenarios
+/// (both flippers' full extend/retract cycles and the full-power plunge
+/// with its ramp ride, wall graze, ramp hole and drain sequence).
 const GATED_SCENARIOS: &[&str] = &[
     "drain-no-input",
     "plunge-nokick",
     "plunge-min",
     "flip-early-left",
     "nudge-left",
+    "flip-late-left",
+    "flipper-flutter",
+    "plunge-then-flip",
+    "plunge-mid",
+    "both-flippers",
+    "plunge-full",
 ];
 
 fn game_files_dir() -> Option<PathBuf> {

@@ -112,6 +112,14 @@ pub fn distance(a: Vec2, b: Vec2) -> f32 {
     distance_squared(a, b).sqrt()
 }
 
+/// `maths::SinCos`: the reference calls the double-precision `sin`/`cos`
+/// and narrows to float, so Rust must compute in `f64` too (f32 libm
+/// differs by 1 ulp at some angles, which shifts flipper control points).
+pub fn sin_cos(angle: f32) -> (f32, f32) {
+    let a = f64::from(angle);
+    (f64::sin(a) as f32, f64::cos(a) as f32)
+}
+
 /// Ramp plane corner points, ported from `ramp_plane_type` field order
 /// (`V1`, `V2`, `V3`, then the gravity angles and Z values; only the corners
 /// are needed for edge construction).

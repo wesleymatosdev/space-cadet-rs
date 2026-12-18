@@ -3,6 +3,7 @@
 //! collision search, edge responses and the per-component `Message`
 //! dispatch.
 
+use crate::control::{rc_string, StrId};
 use crate::maths::{dot_product, normalize_2d, Vec2};
 use crate::sim::*;
 
@@ -31,15 +32,26 @@ impl Sim {
         self.time_ticks_remainder = dt_ms - dt_whole as f32;
         self.time_ticks += dt_whole;
 
-        // Nudge decay (no nudges occur in P1 scenarios, but the decay
-        // keeps nudge_count in sync).
-        if self.nudge_count > 0.0 {
+        // Nudge accumulation (pb.cpp:311-318): while a nudge flag is set
+        // (until the key-up release or the 0.4 s un-nudge timer clears it)
+        // the count grows by `dtSec * 4` per frame; otherwise it decays by
+        // dtSec.
+        if self.nudged_left != 0 || self.nudged_right != 0 || self.nudged_up != 0 {
+            self.nudge_count = dt_sec.mul_add(4.0, self.nudge_count);
+        } else {
             let dec = self.nudge_count - dt_sec;
             self.nudge_count = if dec <= 0.0 { 0.0 } else { dec };
         }
         self.timers_check();
-        if self.tilt_lock_flag == 0 && self.nudge_count > 1.0 {
-            self.tilt(self.time_now);
+        // pb.cpp:322-331: "Careful..." warning at 0.5, nudge tilt at 1.0.
+        if self.tilt_lock_flag == 0 {
+            if self.nudge_count > 0.5 {
+                let text = rc_string(StrId::String126);
+                self.info_text_display(text, 2.0);
+            }
+            if self.nudge_count > 1.0 {
+                self.tilt(self.time_now);
+            }
         }
     }
 
@@ -231,11 +243,14 @@ impl Sim {
         }
 
         // Flipper UpdateSprite(): render-only. Ball Repaint(): the traced
-        // Z position when the ball rides a ramp.
+        // Z position when the ball rides a ramp. The reference build fuses
+        // the first multiply of the single statement (`-ffp-contract=on`).
         for ball in &mut self.balls {
             if ball.active_flag && ball.collision_flag != 0 {
-                ball.position.z = ball.collision_offset.x * ball.position.x
-                    + ball.collision_offset.y * ball.position.y
+                ball.position.z = ball
+                    .collision_offset
+                    .x
+                    .mul_add(ball.position.x, ball.collision_offset.y * ball.position.y)
                     + ball.radius
                     + ball.collision_offset.z;
             }
@@ -1155,8 +1170,12 @@ impl Sim {
             b.collision_flag = 1;
             b.collision_offset = offset;
             b.ramp_field_force = force;
-            b.position.z = b.position.x * b.collision_offset.x
-                + b.position.y * b.collision_offset.y
+            // `X * CX + Y * CY + Radius + CZ` fuses its first multiply in the
+            // reference build (single-statement contract).
+            b.position.z = b
+                .position
+                .x
+                .mul_add(b.collision_offset.x, b.position.y * b.collision_offset.y)
                 + b.radius
                 + b.collision_offset.z;
             b.collision_mask = group as i32;
@@ -2024,8 +2043,8 @@ impl Sim {
                     };
                     fe.rot_origin
                 };
-                let sin = (-delta_angle).sin();
-                let cos = (-delta_angle).cos();
+                // maths::SinCos(-deltaAngle, ...): double-precision.
+                let (sin, cos) = crate::maths::sin_cos(-delta_angle);
                 let mut ball_pos_rot = ray.origin;
                 rotate_pt(&mut ball_pos_rot, sin, cos, rot_origin);
                 ray.direction =

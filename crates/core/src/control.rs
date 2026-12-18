@@ -23,6 +23,7 @@ pub enum StrId {
     String117,
     String122,
     String125,
+    String126,
     String127,
     String135,
     String136,
@@ -86,6 +87,7 @@ pub fn rc_string(id: StrId) -> &'static str {
         StrId::String117 => "Multiball",
         StrId::String122 => "Skill Shot\n%ld",
         StrId::String125 => "F2 Starts New Game",
+        StrId::String126 => "Careful...",
         StrId::String127 => "Player 1",
         StrId::String135 => "Game Over",
         StrId::String136 => "TILT!",
@@ -396,7 +398,25 @@ impl Sim {
                 self.hyperspace_light_group_control(code, comp);
             }
             ControlFn::WormHole => self.worm_hole_control(code, comp),
-            ControlFn::LeftFlipper | ControlFn::RightFlipper => {}
+            // TFlipperExtend == TLightTurnOn (code 1): each flip steps the
+            // "bumper increment" lane lights one position (control.cpp
+            // LeftFlipperControl/RightFlipperControl).
+            ControlFn::LeftFlipper => {
+                if code == codes::TLIGHT_TURN_ON {
+                    let bmpr = self.comp_by_name("bmpr_inc_lights");
+                    self.light_group_message(bmpr, codes::TLIGHT_GROUP_STEP_BACKWARD, 0.0);
+                    let ramp_bmpr = self.comp_by_name("ramp_bmpr_inc_lights");
+                    self.light_group_message(ramp_bmpr, codes::TLIGHT_GROUP_STEP_BACKWARD, 0.0);
+                }
+            }
+            ControlFn::RightFlipper => {
+                if code == codes::TLIGHT_TURN_ON {
+                    let bmpr = self.comp_by_name("bmpr_inc_lights");
+                    self.light_group_message(bmpr, codes::TLIGHT_GROUP_STEP_FORWARD, 0.0);
+                    let ramp_bmpr = self.comp_by_name("ramp_bmpr_inc_lights");
+                    self.light_group_message(ramp_bmpr, codes::TLIGHT_GROUP_STEP_FORWARD, 0.0);
+                }
+            }
             ControlFn::Plunger => self.plunger_control(code),
             ControlFn::BoosterTarget => self.booster_target_control(code, comp),
             ControlFn::JackpotLight => {
@@ -1516,8 +1536,10 @@ impl Sim {
                         let c = self.comp_by_name(name);
                         self.comp_message(c, codes::RESET, 0.0);
                     }
-                    let lite198 = self.lite198;
-                    let next = if self.comps[lite198].message_field != 0 {
+                    // control.cpp:2860-2863 reads LITE199's field to pick
+                    // lite198's next value.
+                    let lite199 = self.comp_by_name("lite199");
+                    let next = if self.comps[lite199].message_field != 0 {
                         32
                     } else {
                         0
@@ -1585,13 +1607,21 @@ impl Sim {
             "lite195",
         ] {
             let c = self.comp_by_name(name);
-            if self.comps[c].kind == ComponentKind::LightBargraph {
-                self.bargraph_message(c, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
-            } else {
-                self.light_group_message(c, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
+            match self.comps[c].kind {
+                // Groups forward the code to their members; standalone
+                // lights handle it themselves (virtual Message dispatch).
+                ComponentKind::LightGroup | ComponentKind::LightBargraph => {
+                    self.light_group_message(c, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
+                }
+                _ => {
+                    self.comp_message(c, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
+                }
             }
         }
+        // control.cpp:2858-2859: the bargraph first gets ResetAndTurnOff
+        // (forwarded to its fuel-rolover members), then Reset.
         let bargraph = self.comp_by_name("fuel_bargraph");
+        self.bargraph_message(bargraph, codes::TLIGHT_RESET_AND_TURN_OFF, 0.0);
         self.comp_message(bargraph, codes::RESET, 0.0);
     }
 

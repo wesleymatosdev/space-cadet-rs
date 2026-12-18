@@ -587,8 +587,7 @@ impl Sim {
         // assigned first and Y is computed from the NEW x. Reachable at
         // nonzero angles (UnstuckBall throws at 90°), so replicate the
         // exact assignment order.
-        let s = angle.sin();
-        let c = angle.cos();
+        let (s, c) = crate::maths::sin_cos(angle);
         dir.x = c * dir.x - s * dir.y;
         dir.y = s * dir.x + c * dir.y;
 
@@ -736,6 +735,9 @@ impl Sim {
         self.text_state(idx).timer = 0;
         if had {
             self.text_state(idx).messages.remove(0);
+            // The reference pops, then Draw()s (scheduling the new head's
+            // timer), then notifies control.
+            self.text_draw(idx);
             self.control_handler(codes::CONTROL_TIMER_EXPIRED, idx);
         }
     }
@@ -2025,22 +2027,24 @@ impl<'a, 's> Ctor<'a, 's> {
         }
 
         let perp_origin_t1_cc = Vec2::new(-vec_origin_t1.y, vec_origin_t1.x);
+        // Single-statement `mul * radius + base` sites are FMA-contracted in
+        // the reference build.
         let mut a1_src = Vec2::new(
-            perp_origin_t1_cc.x * circle_t1_radius + vec_t1[0],
-            perp_origin_t1_cc.y * circle_t1_radius + vec_t1[1],
+            perp_origin_t1_cc.x.mul_add(circle_t1_radius, vec_t1[0]),
+            perp_origin_t1_cc.y.mul_add(circle_t1_radius, vec_t1[1]),
         );
         let mut a2_src = Vec2::new(
-            perp_origin_t1_cc.x * circlebase_radius + origin.x,
-            perp_origin_t1_cc.y * circlebase_radius + origin.y,
+            perp_origin_t1_cc.x.mul_add(circlebase_radius, origin.x),
+            perp_origin_t1_cc.y.mul_add(circlebase_radius, origin.y),
         );
         let perp_origin_t1_c = Vec2::new(vec_origin_t1.y, -vec_origin_t1.x);
         let mut b1_src = Vec2::new(
-            perp_origin_t1_c.x * circlebase_radius + origin.x,
-            perp_origin_t1_c.y * circlebase_radius + origin.y,
+            perp_origin_t1_c.x.mul_add(circlebase_radius, origin.x),
+            perp_origin_t1_c.y.mul_add(circlebase_radius, origin.y),
         );
         let mut b2_src = Vec2::new(
-            perp_origin_t1_c.x * circle_t1_radius + vec_t1[0],
-            perp_origin_t1_c.y * circle_t1_radius + vec_t1[1],
+            perp_origin_t1_c.x.mul_add(circle_t1_radius, vec_t1[0]),
+            perp_origin_t1_c.y.mul_add(circle_t1_radius, vec_t1[1]),
         );
 
         if angle_max < 0.0 {
@@ -2131,24 +2135,16 @@ impl<'a, 's> Ctor<'a, 's> {
         let EdgeKind::Flipper(fe) = &mut self.sim.edges[edge_idx].kind else {
             return;
         };
-        let x_max = fe
-            .t2_src
-            .x
+        let x_max = (fe.t2_src.x + fe.circle_t1_radius)
             .max(fe.t1_src.x + fe.circle_t1_radius)
             .max(fe.rot_origin.x + fe.circlebase_radius);
-        let y_max = fe
-            .t2_src
-            .y
+        let y_max = (fe.t2_src.y + fe.circle_t1_radius)
             .max(fe.t1_src.y + fe.circle_t1_radius)
             .max(fe.rot_origin.y + fe.circlebase_radius);
-        let x_min = fe
-            .t2_src
-            .x
+        let x_min = (fe.t2_src.x - fe.circle_t1_radius)
             .min(fe.t1_src.x - fe.circle_t1_radius)
             .min(fe.rot_origin.x - fe.circlebase_radius);
-        let y_min = fe
-            .t2_src
-            .y
+        let y_min = (fe.t2_src.y - fe.circle_t1_radius)
             .min(fe.t1_src.y - fe.circle_t1_radius)
             .min(fe.rot_origin.y - fe.circlebase_radius);
 
@@ -2616,17 +2612,15 @@ impl<'a, 's> Ctor<'a, 's> {
         for p in 0..plane_count {
             let corners = [planes[p].v1, planes[p].v2, planes[p].v3];
             let order = [corners[0], corners[1], corners[2], corners[0]];
-            // The reference's buggy min/max bookkeeping (y uses xMin, sic).
+            // The reference's buggy min/max bookkeeping (sic): only xMin
+            // accumulates. yMin/xMax/yMax are REASSIGNED each plane from the
+            // current plane's corners against the running xMin — the
+            // previous values are discarded, so only the last plane
+            // contributes to them.
             x_min = x_min.min(corners[2].x.min(corners[0].x).min(corners[1].x));
-            y_min = y_min
-                .min(corners[2].y.min(corners[0].y).min(corners[1].y))
-                .min(x_min);
-            x_max = x_max
-                .max(corners[2].x.max(corners[0].x).max(corners[1].x))
-                .max(x_min);
-            y_max = y_max
-                .max(corners[2].y.max(corners[0].y).max(corners[1].y))
-                .max(x_min);
+            y_min = corners[2].y.min(corners[0].y).min(corners[1].y).min(x_min);
+            x_max = corners[2].x.max(corners[0].x).max(corners[1].x).max(x_min);
+            y_max = corners[2].y.max(corners[0].y).max(corners[1].y).max(x_min);
 
             for pt in 0..3 {
                 let point1 = order[pt];
@@ -2852,8 +2846,8 @@ pub fn ray_intersect_circle(ray: &Ray, circle: &Circle) -> f32 {
 
 /// `TFlipperEdge::set_control_points`.
 pub fn flipper_set_control_points(fe: &mut FlipperEdge, angle: f32) {
-    let sin = angle.sin();
-    let cos = angle.cos();
+    // maths::SinCos computes in double.
+    let (sin, cos) = crate::maths::sin_cos(angle);
     fe.a1 = fe.a1_src;
     fe.a2 = fe.a2_src;
     fe.b1 = fe.b1_src;
@@ -2881,6 +2875,11 @@ pub fn flipper_set_control_points(fe: &mut FlipperEdge, angle: f32) {
 pub fn rotate_pt(point: &mut Vec2, sin: f32, cos: f32, origin: Vec2) {
     let x_offset = point.x - origin.x;
     let y_offset = point.y - origin.y;
-    point.x = x_offset * cos - y_offset * sin + origin.x;
-    point.y = x_offset * sin + y_offset * cos + origin.y;
+    // The reference build fuses each line's first multiply into the add
+    // (`-ffp-contract=on`): X as fma(xOffset, cos, -(yOffset*sin)) +
+    // origin.X, Y as fma(xOffset, sin, yOffset*cos) + origin.Y — solved
+    // empirically at nonzero angles (P1's angle-0 traces couldn't
+    // distinguish the contractions).
+    point.x = x_offset.mul_add(cos, -(y_offset * sin)) + origin.x;
+    point.y = x_offset.mul_add(sin, y_offset * cos) + origin.y;
 }

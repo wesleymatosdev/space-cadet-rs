@@ -303,24 +303,86 @@ impl ComponentSnapshot {
                 } else {
                     c.active_flag
                 },
-                on: c.st.light_on_flag,
-                fl: c.st.flasher_on_flag,
-                lbi: c.st.light_on_bmp_index,
+                // The reference hook emits these via dynamic_cast gates
+                // (TLight, TBumper, TFlagSpinner, THole, TKickout, TKickback,
+                // TPlunger, TLightGroup); emit only for the matching kind so
+                // the diff never adds fields the reference never writes.
+                on: if c.kind == space_cadet_core::components::ComponentKind::Light {
+                    c.st.light_on_flag
+                } else {
+                    false
+                },
+                fl: if c.kind == space_cadet_core::components::ComponentKind::Light {
+                    c.st.flasher_on_flag
+                } else {
+                    false
+                },
+                lbi: if c.kind == space_cadet_core::components::ComponentKind::Light {
+                    c.st.light_on_bmp_index
+                } else {
+                    0
+                },
                 bbi: if c.kind == space_cadet_core::components::ComponentKind::Bumper {
                     c.st.bmp_index
                 } else {
                     0
                 },
-                sp: c.st.spinner_speed,
-                sd: c.st.spin_direction,
-                sbi: c.st.bmp_index,
-                bc: c.st.ball_captured_flag,
-                b2: c.st.ball_captured_second_stage,
-                kbc: c.st.ball_captured_flag,
-                ka: c.st.kick_active_flag,
-                bo: c.st.plunger_boost,
-                pbf: c.st.pullback_started_flag,
-                mf2: c.st.message_field2,
+                sp: if c.kind == space_cadet_core::components::ComponentKind::FlagSpinner {
+                    c.st.spinner_speed
+                } else {
+                    0.0
+                },
+                sd: if c.kind == space_cadet_core::components::ComponentKind::FlagSpinner {
+                    c.st.spin_direction
+                } else {
+                    0
+                },
+                sbi: if c.kind == space_cadet_core::components::ComponentKind::FlagSpinner {
+                    c.st.bmp_index
+                } else {
+                    0
+                },
+                bc: if c.kind == space_cadet_core::components::ComponentKind::Hole {
+                    c.st.ball_captured_flag
+                } else {
+                    0
+                },
+                b2: if c.kind == space_cadet_core::components::ComponentKind::Hole {
+                    c.st.ball_captured_second_stage
+                } else {
+                    false
+                },
+                kbc: if c.kind == space_cadet_core::components::ComponentKind::Kickout {
+                    c.st.ball_captured_flag
+                } else {
+                    0
+                },
+                ka: if c.kind == space_cadet_core::components::ComponentKind::Kickback {
+                    c.st.kick_active_flag
+                } else {
+                    0
+                },
+                bo: if c.kind == space_cadet_core::components::ComponentKind::Plunger {
+                    c.st.plunger_boost
+                } else {
+                    0.0
+                },
+                pbf: if c.kind == space_cadet_core::components::ComponentKind::Plunger {
+                    c.st.pullback_started_flag
+                } else {
+                    false
+                },
+                // TLightBargraph derives from TLightGroup, so the hook's
+                // dynamic_cast<TLightGroup*> matches bargraphs too.
+                mf2: if matches!(
+                    c.kind,
+                    space_cadet_core::components::ComponentKind::LightGroup
+                        | space_cadet_core::components::ComponentKind::LightBargraph
+                ) {
+                    c.st.message_field2
+                } else {
+                    0
+                },
             })
             .collect()
     }
